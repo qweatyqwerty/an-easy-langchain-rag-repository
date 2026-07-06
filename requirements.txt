@@ -1,0 +1,70 @@
+# ==================== 核心依赖 ====================
+
+# LangChain 核心框架
+# LangChain 核心框架
+langchain>=0.3.0
+langchain-core>=0.3.0
+
+# LangChain 社区扩展（包含各种第三方集成，如智谱、文档加载器等）
+langchain-community>=0.3.0
+
+# LangChain 专用集成包
+langchain-openai>=0.1.0
+langchain-chroma>=0.1.0
+
+# LangChain 经典链式 API（create_retrieval_chain / create_stuff_documents_chain 等）
+langchain-classic>=1.0.0
+
+# ==================== 大模型 API ====================
+
+# 智谱 AI (ZhipuAI) 官方 SDK，用于调用 GLM 系列模型
+zhipuai>=2.1.0
+
+# ==================== 向量数据库 ====================
+
+# ChromaDB：轻量级、本地运行的向量数据库，适合学习和中小型项目
+chromadb>=0.5.0
+
+# ==================== 文档处理 ====================
+
+# PyPDF2 / pypdf：用于读取和解析 PDF 文件内容
+pypdf>=4.0.0
+
+# python-docx：用于读取 Word 文档（.docx）
+python-docx>=1.1.0
+
+# docx2txt：LangChain Docx2txtLoader 所需的依赖
+docx2txt>=0.8
+
+# unstructured：强大的非结构化文档解析库（Markdown、HTML 等）
+unstructured>=0.14.0
+
+# ==================== Web 界面 ====================
+
+# Gradio：快速搭建机器学习模型演示界面的 Python 库
+gradio>=4.0.0
+
+# ==================== 其他工具 ====================
+
+# python-dotenv：从 .env 文件加载环境变量，避免硬编码敏感信息
+python-dotenv>=1.0.0
+
+# PyYAML
+pyyaml>=6.0
+
+# tiktoken：OpenAI 的 tokenizer，用于估算 token 数量（可选）
+tiktoken>=0.7.0
+
+# tqdm：进度条显示，提升批量处理时的用户体验
+tqdm>=4.66.0
+
+# ==================== Phase 5: 进阶优化依赖 ====================
+
+# jieba：中文分词（用于 BM25 混合检索）
+jieba>=0.42.0
+
+# rank-bm25：BM25 关键词检索算法
+rank-bm25>=0.2.0
+
+# langsmith：LangChain 链路追踪与调试
+langsmith>=0.1.0
