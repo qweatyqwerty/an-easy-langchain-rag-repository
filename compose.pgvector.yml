@@ -1,0 +1,20 @@
+services:
+  pgvector:
+    image: pgvector/pgvector:0.8.2-pg17
+    environment:
+      POSTGRES_USER: relaydesk
+      POSTGRES_PASSWORD: relaydesk-local
+      POSTGRES_DB: relaydesk
+    ports:
+      - "127.0.0.1:55438:5432"
+    volumes:
+      - relaydesk-vectors:/var/lib/postgresql/data
+      - ./relaydesk/sql/pgvector.sql:/docker-entrypoint-initdb.d/01-pgvector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U relaydesk -d relaydesk"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  relaydesk-vectors:

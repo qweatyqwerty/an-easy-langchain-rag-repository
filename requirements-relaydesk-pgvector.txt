@@ -1,0 +1,3 @@
+-r requirements-relaydesk.txt
+pgvector==0.4.2
+psycopg[binary,pool]==3.3.4
