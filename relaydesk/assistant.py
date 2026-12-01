@@ -1,6 +1,7 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from .jobs import Lease, Queue, QueueConflict
 from .memory import EXPLICIT, RECALL, Draft, Memories, explicit_draft
@@ -8,6 +9,9 @@ from .models import Gateway
 from .retrieval import Index, IndexCache
 from .store import StaleThread, Store
 from .workflow import FOLLOW_UP, answer
+
+if TYPE_CHECKING:
+    from .wiki_model import ModelWiki
 
 FORMAT_CHECKLIST = re.compile(r"清单|条目|要点|分点|checklist", re.I)
 
@@ -22,11 +26,13 @@ class Prepared:
 
 
 class Assistant:
-    def __init__(self, store: Store, gateway: Gateway, indexes: IndexCache | None = None):
+    def __init__(self, store: Store, gateway: Gateway, indexes: IndexCache | None = None,
+                 wiki: "ModelWiki | None" = None):
         self.store = store
         self.gateway = gateway
         self.memories = Memories(store)
         self.indexes = indexes if indexes is not None else IndexCache(store, gateway)
+        self.wiki = wiki
 
     def prepare(self, workspace: str, thread_id: str, payload: dict,
                 on_step: Callable[[dict], None] | None = None) -> Prepared:
@@ -66,8 +72,9 @@ class Assistant:
             index = Index(chunks, self.gateway)
         else:
             index = self.indexes.get(workspace)
+        wiki_search = self.wiki.snapshot(workspace).search if self.wiki and mode == "wiki" else None
         result = answer(index, self.gateway, question, mode, previous, context=context, document_scope=scope,
-                        on_step=on_step)
+                        on_step=on_step, wiki_search=wiki_search)
         result["mode"] = mode
         preference = any(item["kind"] == "preference" and FORMAT_CHECKLIST.search(item["content"])
                          for item in context.records)

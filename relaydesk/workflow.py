@@ -218,7 +218,7 @@ def extractive(state: State) -> dict:
         uncovered = identifiers(query)
         for i, hit in enumerate(group):
             covered = uncovered.intersection(hit_identifiers(hit)) if uncovered else set()
-            if i and not covered:
+            if i and not covered and not (state["mode"] == "wiki" and "wiki" in hit.channels):
                 continue
             uncovered -= covered
             if hit.chunk["id"] in used:
@@ -230,7 +230,7 @@ def extractive(state: State) -> dict:
 
 
 def build_graph(index: Index, gateway: Gateway, context: MemoryContext | None = None,
-                document_scope: set[str] | None = None):
+                document_scope: set[str] | None = None, wiki_search: Callable[[str], list[dict]] | None = None):
     context = context or MemoryContext()
     cached: dict[str, Search] = {}
 
@@ -270,10 +270,27 @@ def build_graph(index: Index, gateway: Gateway, context: MemoryContext | None = 
         for query in state["queries"]:
             result = cached[query]
             selected = [hit for hit in result.hits if strong(hit, query)][:3]
+            wiki_hits = {}
+            represented = set()
+            codes = identifiers(query)
+            if wiki_search:
+                for source in wiki_search(query):
+                    chunk = index.chunks.get(source["id"])
+                    if not chunk or source["document_id"] in represented or source["quote"] not in chunk["text"]:
+                        continue
+                    hit = Hit(chunk, 0.0, 0.0, ("wiki",))
+                    if codes and not codes.intersection(hit_identifiers(hit)):
+                        continue
+                    wiki_hits[source["id"]] = hit
+                    represented.add(source["document_id"])
+                    if len(wiki_hits) == 3:
+                        break
+            if wiki_hits:
+                selected = [*wiki_hits.values(), *(hit for hit in selected if hit.chunk["id"] not in wiki_hits)][:4]
             groups.append(selected)
             counts.append({"bm25": result.lexical, "vector": result.semantic,
                            "selected": len(selected), "degraded": result.degraded,
-                           "vector_backend": result.vector_backend})
+                           "vector_backend": result.vector_backend, "wiki": len(wiki_hits)})
         return {"groups": groups, "trace": event(state, "retrieve", started, retrieval=counts)}
 
     def route(state: State) -> str:
@@ -389,8 +406,8 @@ def build_graph(index: Index, gateway: Gateway, context: MemoryContext | None = 
 
 def answer(index: Index, gateway: Gateway, question: str, mode: str = "lookup", previous: str = "",
            *, context: MemoryContext | None = None, document_scope: set[str] | None = None,
-           on_step: Callable[[dict], None] | None = None) -> dict:
-    graph = build_graph(index, gateway, context, document_scope)
+           on_step: Callable[[dict], None] | None = None, wiki_search: Callable[[str], list[dict]] | None = None) -> dict:
+    graph = build_graph(index, gateway, context, document_scope, wiki_search)
     state = {"question": question, "mode": mode, "previous": previous}
     config = {"recursion_limit": 12}
     with tracing_context(enabled=False):

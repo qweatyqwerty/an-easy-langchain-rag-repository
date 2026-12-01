@@ -63,7 +63,7 @@ const incidents = mountIncidents({
 
 const wiki = mountWiki({
   scope, active: key => state.view === "wiki" && state.key === key,
-  navigate: key => setView("wiki", { key }), run
+  navigate: key => setView("wiki", { key }), openJobs: () => setView("jobs"), run
 });
 
 function renderCatalog() {

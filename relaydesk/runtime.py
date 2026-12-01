@@ -13,6 +13,7 @@ from .models import Gateway, ModelError
 from .reports import Reports
 from .retrieval import IndexCache, index_vectors
 from .store import Store
+from .wiki_model import ModelWiki
 
 PACKAGE = Path(__file__).resolve().parent
 DEMO = PACKAGE / "demo"
@@ -50,8 +51,9 @@ class Runtime:
             except ImportError as exc:
                 raise RuntimeError("请先安装 requirements-relaydesk-pgvector.txt。") from exc
             self.pgvector = PgVector(pgvector_dsn)
-        self.assistant = Assistant(self.store, gateway, IndexCache(self.store, gateway, self.pgvector))
         self.queue = Queue(self.store)
+        self.wiki = ModelWiki(self.store, gateway, self.queue)
+        self.assistant = Assistant(self.store, gateway, IndexCache(self.store, gateway, self.pgvector), self.wiki)
         self.reports = Reports(self.store)
         self.worker = Worker(self.queue, self.run)
 
@@ -61,6 +63,8 @@ class Runtime:
 
     def ingest(self, workspace: str, name: str, data: bytes) -> dict:
         result = self.store.ingest(workspace, filename_only(name), data)
+        if not result["duplicate"]:
+            self.wiki.schedule(workspace)
         if self.gateway.embedding_model:
             try:
                 result["vectors"] = index_vectors(self.store, workspace, self.gateway, result["id"])
@@ -77,6 +81,9 @@ class Runtime:
             return
         if lease.kind == "memory":
             self._extract_memory(lease)
+            return
+        if lease.kind == "wiki":
+            self.wiki.run(lease)
             return
         if lease.kind == "upload":
             self.queue.progress(lease, "extract", {"name": lease.payload["name"]})

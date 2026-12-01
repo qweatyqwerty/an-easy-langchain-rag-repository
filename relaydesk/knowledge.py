@@ -53,6 +53,30 @@ def entity_id(name: str) -> str:
     return hashlib.sha256(normalize(name).encode()).hexdigest()[:24]
 
 
+def match_entities(query: str, names: dict[str, str]) -> tuple[str, ...]:
+    query = normalize(query)
+    found = []
+    for key, name in names.items():
+        name = normalize(name)
+        start = query.find(name)
+        while start >= 0 and name.isascii():
+            end = start + len(name)
+            if (not start or query[start - 1] not in ASCII_WORD) and (
+                end == len(query) or query[end] not in ASCII_WORD
+            ):
+                break
+            start = query.find(name, start + 1)
+        if start >= 0:
+            found.append((start, -len(name), key))
+    selected = []
+    end = -1
+    for start, negative_length, key in sorted(found):
+        if start >= end:
+            selected.append(key)
+            end = start - negative_length
+    return tuple(selected[:3])
+
+
 @dataclass(frozen=True)
 class Edge:
     head: str
@@ -92,28 +116,7 @@ class Knowledge:
                 self.adjacency[left].setdefault((relation, right), edge)
 
     def matches(self, query: str) -> tuple[str, ...]:
-        query = normalize(query)
-        found = []
-        for key, name in self.names.items():
-            name = normalize(name)
-            start = query.find(name)
-            while start >= 0 and name.isascii():
-                end = start + len(name)
-                if (not start or query[start - 1] not in ASCII_WORD) and (
-                    end == len(query) or query[end] not in ASCII_WORD
-                ):
-                    break
-                start = query.find(name, start + 1)
-            if start >= 0:
-                found.append((start, -len(name), key))
-        # Prefer a full entity over a shorter name within the same mention.
-        selected = []
-        end = -1
-        for start, negative_length, key in sorted(found):
-            if start >= end:
-                selected.append(key)
-                end = start - negative_length
-        return tuple(selected[:3])
+        return match_entities(query, self.names)
 
     def walk(self, query: str) -> Walk:
         seeds = self.matches(query)
@@ -160,12 +163,3 @@ class Knowledge:
                 "documents": len({self.chunks[edge.chunk_id]["document_id"] for edge in relations}),
                 "relations": [self.describe(edge) for edge in relations[offset:offset + limit]],
                 "alternatives": {kind: sorted(targets) for kind, targets in candidates.items() if len(targets) > 1}}
-
-    def pages(self, query: str, offset: int, limit: int) -> dict:
-        term = normalize(query)
-        matches = sorted((key for key, name in self.names.items() if term in normalize(name)),
-                         key=lambda key: (normalize(self.names[key]), key))
-        return {"topics": [{"id": key, "title": self.names[key],
-                            "relations": len(self.outgoing.get(key, [])) + len(self.incoming.get(key, []))}
-                           for key in matches[offset:offset + limit]],
-                "total": len(matches), "more": offset + limit < len(matches)}

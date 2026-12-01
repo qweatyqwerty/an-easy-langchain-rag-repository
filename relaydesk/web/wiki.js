@@ -23,7 +23,7 @@ export function graphResults(data, host) {
   if (data.truncated) host.append(el("p", "已达路径展示上限。", "muted"));
 }
 
-export function mountWiki({ scope, active, navigate, run }) {
+export function mountWiki({ scope, active, navigate, openJobs, run }) {
   let serial = 0;
   let query = "";
 
@@ -45,7 +45,10 @@ export function mountWiki({ scope, active, navigate, run }) {
     const id = scope();
     const requestId = ++serial;
     const path = workspace(id, "/wiki");
-    const result = await request(`${path}?${new URLSearchParams({ q: query, offset })}`);
+    const [result, settings] = await Promise.all([
+      request(`${path}?${new URLSearchParams({ q: query, offset })}`),
+      request(`${path}/settings`),
+    ]);
     if (requestId !== serial || id !== scope() || !active(null)) return;
     const body = el("div", undefined, "wiki-content");
     const form = el("form", undefined, "wiki-filter");
@@ -63,14 +66,48 @@ export function mountWiki({ scope, active, navigate, run }) {
     const topics = el("div", undefined, "wiki-topics");
     for (const item of result.topics) {
       const card = button("", run(() => navigate(item.id)), "source-row wiki-topic");
-      card.append(el("strong", item.title), el("small", `${item.relations} 条来源关系`));
+      card.append(el("strong", item.title), el("small", [
+        item.compiled ? "有模型摘录" : "", item.relations ? `${item.relations} 条关系` : ""
+      ].filter(Boolean).join(" · ")));
       topics.append(card);
     }
     body.append(topics);
     if (!result.topics.length) body.append(empty("没有匹配的主题。Wiki 会在资料入库后从已识别的关系整理主题。"));
     if (offset) body.append(button("上一页", run(() => list(Math.max(0, offset - 24))), "secondary"));
     if (result.more) body.append(button("下一页", run(() => list(offset + 24)), "secondary"));
-    $("wiki-page").replaceChildren(header("主题 Wiki", "按主题浏览资料中的关系、相关条目和原文出处。"), body);
+    const heading = header("主题 Wiki", "按主题浏览资料中的关系、相关条目和原文出处。");
+    if (settings.enabled) {
+      const actions = el("div", undefined, "button-row");
+      if (settings.job) {
+        actions.append(button("查看编译任务", run(openJobs), "secondary"));
+      } else {
+        const start = button("用模型更新", run(async () => {
+          start.disabled = true;
+          try {
+            await request(workspace(id, "/jobs/wiki"), { method: "POST" });
+            if (id === scope() && active(null)) await openJobs();
+          } finally { start.disabled = false; }
+        }), "primary");
+        actions.append(start);
+      }
+      const automatic = el("input");
+      automatic.type = "checkbox";
+      automatic.checked = settings.automatic;
+      automatic.addEventListener("change", run(async () => {
+        automatic.disabled = true;
+        try {
+          await request(`${path}/settings`, { method: "PUT", body: { automatic: automatic.checked } });
+          if (id === scope() && active(null)) await list(offset);
+        } catch (error) {
+          automatic.checked = settings.automatic;
+          throw error;
+        } finally { automatic.disabled = false; }
+      }));
+      actions.append(field("新增资料自动更新", automatic));
+      heading.append(actions);
+      body.prepend(el("p", `${settings.pages} 个已编译主题 · ${settings.remaining_sources} 个片段待提炼 · ${settings.remaining_pages} 个主题待整理。更新时会把相关资料发送到配置的聊天模型。`, "muted"));
+    }
+    $("wiki-page").replaceChildren(heading, body);
   }
 
   async function topic(key, offset = 0) {
@@ -84,8 +121,29 @@ export function mountWiki({ scope, active, navigate, run }) {
     const markdown = el("a", "下载 Markdown", "secondary");
     markdown.href = `${path}/${key}/markdown`;
     markdown.download = "";
-    const heading = header(page.title, `${page.documents} 份生效资料 · ${page.total} 条来源关系`);
+    const heading = header(page.title, `${page.documents} 份生效资料${page.total ? ` · ${page.total} 条来源关系` : ""}`);
     heading.append(markdown);
+    if (page.compiled && offset === 0) {
+      const { method, revision, points, related } = page.compiled;
+      const article = el("section", undefined, "panel wiki-relation wiki-compiled");
+      const title = method === "model" ? "模型整理" : method === "pending" ? "已核验摘录 · 待整理" : "已核验摘录";
+      article.append(el("h2", revision ? `${title} · V${revision}` : title));
+      for (const point of points) {
+        const item = el("section");
+        item.append(el("p", point.text));
+        for (const source of point.sources) {
+          item.append(button(`${source.name} · ${source.location}`, () => showSource(source), "citation"));
+        }
+        article.append(item);
+      }
+      if (related.length) {
+        const links = el("div", undefined, "button-row");
+        links.append(el("span", "同源主题", "muted"));
+        for (const neighbor of related) links.append(button(neighbor.title, run(() => navigate(neighbor.id)), "quiet"));
+        article.append(links);
+      }
+      body.append(article);
+    }
     for (const [relation, values] of Object.entries(page.alternatives)) {
       body.append(el("p", `${relation}存在不同记录 · ${values.join("、")}，请核对各自适用条件。`, "notice"));
     }

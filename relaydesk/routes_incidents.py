@@ -141,4 +141,6 @@ def publication_draft(scope: Scope, incident_id: str):
 @router.post("/{incident_id}/postmortem")
 def publish(scope: Scope, incident_id: str, request: Publish):
     scope.writable()
-    return Incidents(scope.store).publish(scope.id, incident_id, request.revision, request.title, request.content)
+    result = Incidents(scope.store).publish(scope.id, incident_id, request.revision, request.title, request.content)
+    scope.runtime.wiki.schedule(scope.id)
+    return result

@@ -2,13 +2,14 @@ export const $ = id => document.getElementById(id);
 export const kinds = { fact: "工作区事实", preference: "答复偏好", alias: "术语" };
 export const categories = { reference: "资料", runbook: "排查手册", faq: "FAQ", incident: "工单复盘", release: "版本发布" };
 export const statuses = { queued: "排队中", running: "执行中", succeeded: "已完成", failed: "失败", canceled: "已取消" };
-export const jobKinds = { upload: "文档入库", turn: "助手问答", vectors: "向量索引", report: "支持报告", memory: "记忆提炼" };
+export const jobKinds = { upload: "文档入库", turn: "助手问答", vectors: "向量索引", report: "支持报告",
+  memory: "记忆提炼", wiki: "Wiki 编译" };
 export const stages = {
   queued: "进入队列", running: "开始执行", retrying: "等待自动重试", failed: "执行失败", succeeded: "执行完成",
   canceled: "已取消", extract: "读取和切分文档", indexed: "写入知识库", embedding: "生成向量",
   plan: "拆解问题", retrieve: "检索证据", refine: "改写查询", compose: "组织答复", verify: "核对引文",
   abstain: "证据不足", memory_recall: "查找工作区记忆", memory_suggestion: "整理记忆建议",
-  report_section: "报告章节", graph_search: "查找关系路径"
+  report_section: "报告章节", graph_search: "查找关系路径", wiki_extract: "提炼资料", wiki_topic: "整理主题"
 };
 const methods = { extractive: "原文摘录", fallback: "本地回退", model: "模型", aliases: "术语扩展",
   generated: "生成", reused: "沿用", graph_fallback: "转入混合检索" };
@@ -166,7 +167,8 @@ export function stageLine(record) {
   if (data.retrieval) {
     for (const count of data.retrieval) {
       const backend = count.vector_backend ? `（${count.vector_backend === "pgvector" ? "pgvector" : "本地精确"}）` : "";
-      parts.push(`BM25 ${count.bm25} · 向量 ${count.vector}${backend} · 候选 ${count.selected}${count.degraded ? " · 向量降级" : ""}`);
+      const wiki = count.wiki ? ` · Wiki ${count.wiki}` : "";
+      parts.push(`BM25 ${count.bm25} · 向量 ${count.vector}${backend}${wiki} · 候选 ${count.selected}${count.degraded ? " · 向量降级" : ""}`);
     }
   }
   if (data.method) parts.push(methods[data.method] || data.method);
@@ -176,6 +178,7 @@ export function stageLine(record) {
   if (data.matched !== undefined) parts.push(`匹配 ${data.matched} 条`);
   if (data.semantic) parts.push(`语义记忆 ${data.semantic} 条`);
   if (data.paths !== undefined) parts.push(`找到 ${data.paths} 条可核查路径`);
+  if (data.processed !== undefined) parts.push(`已读取 ${data.processed} 个片段`);
   if (data.attempt) parts.push(`第 ${data.attempt} 次${data.recovered ? "（恢复执行）" : ""}`);
   if (data.indexed !== undefined) parts.push(`已索引 ${data.indexed}，剩余 ${data.remaining}`);
   if (data.message) parts.push(data.message);

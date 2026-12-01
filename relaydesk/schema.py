@@ -28,6 +28,27 @@ JOB_TABLES = """
     """
 
 
+def extend_job_kinds(kinds: str) -> str:
+    return """
+    ALTER TABLE job_events RENAME TO prior_job_events;
+    ALTER TABLE jobs RENAME TO prior_jobs;
+    DROP INDEX active_job_subject;
+    DROP INDEX job_claim;
+    DROP INDEX job_workspace_sort;
+    DROP INDEX job_event_cursor;
+    """ + JOB_TABLES.replace("'upload', 'vectors', 'turn'", kinds) + """
+    INSERT INTO jobs SELECT * FROM prior_jobs;
+    INSERT INTO job_events SELECT * FROM prior_job_events;
+    INSERT INTO sqlite_sequence(name, seq)
+    SELECT 'job_events', seq FROM sqlite_sequence WHERE name = 'prior_job_events'
+    AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'job_events');
+    UPDATE sqlite_sequence SET seq = max(seq, (SELECT seq FROM sqlite_sequence WHERE name = 'prior_job_events'))
+    WHERE name = 'job_events' AND EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'prior_job_events');
+    DROP TABLE prior_job_events;
+    DROP TABLE prior_jobs;
+    """
+
+
 MIGRATIONS = (
     """
     CREATE TABLE IF NOT EXISTS documents (
@@ -157,23 +178,7 @@ MIGRATIONS = (
     CREATE TABLE vector_store_identity (id TEXT NOT NULL);
     INSERT INTO vector_store_identity VALUES (lower(hex(randomblob(16))));
     """,
-    """
-    ALTER TABLE job_events RENAME TO prior_job_events;
-    ALTER TABLE jobs RENAME TO prior_jobs;
-    DROP INDEX active_job_subject;
-    DROP INDEX job_claim;
-    DROP INDEX job_workspace_sort;
-    DROP INDEX job_event_cursor;
-    """ + JOB_TABLES.replace("'upload', 'vectors', 'turn'", "'upload', 'vectors', 'turn', 'report', 'memory'") + """
-    INSERT INTO jobs SELECT * FROM prior_jobs;
-    INSERT INTO job_events SELECT * FROM prior_job_events;
-    INSERT INTO sqlite_sequence(name, seq)
-    SELECT 'job_events', seq FROM sqlite_sequence WHERE name = 'prior_job_events'
-    AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'job_events');
-    UPDATE sqlite_sequence SET seq = max(seq, (SELECT seq FROM sqlite_sequence WHERE name = 'prior_job_events'))
-    WHERE name = 'job_events' AND EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'prior_job_events');
-    DROP TABLE prior_job_events;
-    DROP TABLE prior_jobs;
+    extend_job_kinds("'upload', 'vectors', 'turn', 'report', 'memory'") + """
     CREATE TABLE incident_report_versions (
         incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
         version INTEGER NOT NULL, case_revision INTEGER NOT NULL, case_title TEXT NOT NULL,
@@ -200,6 +205,26 @@ MIGRATIONS = (
         compiler_version INTEGER NOT NULL, facts TEXT NOT NULL
     );
     INSERT OR IGNORE INTO workspaces(id, name, read_only) VALUES ('graph-demo', '跨文档图谱演示', 1);
+    """,
+    extend_job_kinds("'upload', 'vectors', 'turn', 'report', 'memory', 'wiki'") + """
+    CREATE TABLE wiki_model_settings (
+        workspace TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+        automatic INTEGER NOT NULL CHECK(automatic IN (0, 1))
+    );
+    CREATE TABLE wiki_model_sources (
+        chunk_id TEXT PRIMARY KEY REFERENCES chunks(id) ON DELETE CASCADE,
+        compiler TEXT NOT NULL,
+        facts TEXT NOT NULL
+    );
+    CREATE TABLE wiki_topic_pages (
+        workspace TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        topic_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        fingerprint TEXT NOT NULL,
+        points TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        PRIMARY KEY(workspace, topic_id)
+    );
     """,
 )
 

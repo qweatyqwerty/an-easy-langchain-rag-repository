@@ -162,7 +162,7 @@ class Queue:
                 ORDER BY j.updated_at DESC, j.id LIMIT 100
             """, (workspace,)).fetchall()
         groups = []
-        for kind in ("turn", "upload", "vectors", "report", "memory"):
+        for kind in ("turn", "upload", "vectors", "report", "memory", "wiki"):
             subset = [row for row in rows if row["kind"] == kind]
             if not subset:
                 continue
@@ -272,7 +272,7 @@ class Queue:
                     raise QueueConflict("此对象已有进行中的任务。") from exc
                 self.emit(conn, job_id, "queued", {"manual": True})
             elif job["status"] in ("queued", "failed") or (job["status"] == "running" and
-                                                          job["kind"] in ("turn", "report", "memory")):
+                                                          job["kind"] in ("turn", "report", "memory", "wiki")):
                 conn.execute(f"""
                     UPDATE jobs SET status = 'canceled', attachment = NULL, error = NULL, lease_token = NULL,
                         lease_until = NULL, updated_at = {NOW} WHERE id = ?

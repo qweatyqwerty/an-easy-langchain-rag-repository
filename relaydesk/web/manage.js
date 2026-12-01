@@ -273,9 +273,10 @@ export function jobTable(items, actions) {
     if (job.status === "failed") action.append(button("重试", () => actions.change(job, "retry")
       .catch(error => notify(error.message, true)), "quiet"));
     if (job.status === "queued" || job.status === "failed" ||
-      (job.status === "running" && ["turn", "report", "memory"].includes(job.kind))) {
+      (job.status === "running" && ["turn", "report", "memory", "wiki"].includes(job.kind))) {
       const confirm = job.kind === "turn" ? "取消后本轮不会写入会话。"
-        : job.kind === "upload" ? "取消后会清理暂存的任务附件。" : "取消后本次任务不会提交结果。";
+        : job.kind === "upload" ? "取消后会清理暂存的任务附件。"
+        : job.kind === "wiki" ? "取消后会保留已核验的原文摘录。" : "取消后本次任务不会提交结果。";
       action.append(button("取消", () => confirmAction("取消任务", `取消「${job.title}」？${confirm}`,
         () => actions.change(job, "cancel"), "确认取消"), "quiet"));
     }

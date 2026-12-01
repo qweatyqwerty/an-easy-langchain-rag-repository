@@ -246,6 +246,8 @@ kbd { font: 10px ui-monospace, monospace; background: #edf2f7; border-radius: 4p
 .wiki-relation { padding: 16px; }
 .wiki-relation p { margin-block: 8px 11px; color: var(--muted); }
 .wiki-relation button + button { margin-inline-start: 6px; }
+.wiki-compiled section { padding-block: 6px 12px; }
+.wiki-compiled section + section { border-top: 1px solid var(--line); }
 .search-panel .search-form { padding: 14px 16px; }
 .search-panel .search-hits { padding: 14px 16px 16px; }
 .segment { display: flex; flex-wrap: wrap; gap: 4px; }

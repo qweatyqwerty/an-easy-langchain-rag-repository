@@ -19,7 +19,7 @@ RequestKey = Annotated[str | None, Header(alias="Idempotency-Key", min_length=8,
 class Ask(BaseModel):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=900)]
     revision: Annotated[int, Field(ge=0)]
-    mode: Literal["lookup", "triage", "graph"] = "lookup"
+    mode: Literal["lookup", "triage", "graph", "wiki"] = "lookup"
     document_ids: Annotated[list[Annotated[str, StringConstraints(min_length=32, max_length=32)]],
                             Field(max_length=20)] = []
 

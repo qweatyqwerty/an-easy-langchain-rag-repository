@@ -43,6 +43,11 @@ def jobs(scope: Scope, status: JobStatus | None = None, limit: PageSize = 30, of
     return scope.runtime.queue.list(scope.id, status, limit, offset)
 
 
+@router.post("/api/workspaces/{workspace}/jobs/wiki", status_code=202)
+def enqueue_wiki(scope: Scope, key: RequestKey = None):
+    return scope.runtime.wiki.enqueue(scope.id, key=key)
+
+
 @router.get("/api/workspaces/{workspace}/jobs/metrics")
 def metrics(scope: Scope):
     return scope.runtime.queue.metrics(scope.id)

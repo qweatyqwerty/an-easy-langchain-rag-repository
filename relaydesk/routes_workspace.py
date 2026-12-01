@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from .documents import FILE_BYTES, filename_only
 from .exports import plain_markdown
+from .knowledge import normalize
 from .models import ModelError
 from .retrieval import index_vectors
 from .runtime import AppRuntime, Scope
@@ -94,6 +95,8 @@ def update_document(scope: Scope, document_id: str, request: DocumentMetadata):
     tags = list(dict.fromkeys(request.tags)) if request.tags is not None else None
     if not scope.store.update_document(scope.id, document_id, request.label, request.category, tags, request.retired):
         raise HTTPException(404, "找不到此文档。")
+    if request.retired is not None:
+        scope.runtime.wiki.schedule(scope.id)
     return {"id": document_id, **request.model_dump(exclude_none=True)}
 
 
@@ -102,6 +105,7 @@ def delete(scope: Scope, document_id: str):
     scope.writable()
     if not scope.store.delete_document(scope.id, document_id):
         raise HTTPException(404, "找不到此文档。")
+    scope.runtime.wiki.schedule(scope.id)
 
 
 @router.post("/api/workspaces/{workspace}/vectors")
@@ -136,19 +140,65 @@ def search(scope: Scope, q: Annotated[str, Query(min_length=2, max_length=200)],
 @router.get("/api/workspaces/{workspace}/wiki")
 def wiki(scope: Scope, q: Annotated[str, Query(max_length=100)] = "",
         offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=50)] = 24):
-    return scope.runtime.assistant.indexes.get(scope.id).knowledge.pages(q, offset, limit)
+    knowledge = scope.runtime.assistant.indexes.get(scope.id).knowledge
+    model = scope.runtime.wiki.snapshot(scope.id)
+    names = {**{key: item.title for key, item in model.topics.items()}, **knowledge.names}
+    term = normalize(q)
+    keys = sorted((key for key, title in names.items() if term in normalize(title)), key=lambda key: (normalize(names[key]), key))
+    return {"topics": [{"id": key, "title": names[key], "compiled": key in model.topics,
+                        "relations": len(knowledge.outgoing.get(key, [])) + len(knowledge.incoming.get(key, []))}
+                       for key in keys[offset:offset + limit]], "total": len(keys), "more": offset + limit < len(keys)}
+
+
+class WikiSettings(BaseModel):
+    automatic: bool
+
+
+@router.get("/api/workspaces/{workspace}/wiki/settings")
+def wiki_settings(scope: Scope):
+    return scope.runtime.wiki.status(scope.id)
+
+
+@router.put("/api/workspaces/{workspace}/wiki/settings")
+def update_wiki_settings(scope: Scope, payload: WikiSettings):
+    return scope.runtime.wiki.set_automatic(scope.id, payload.automatic)
+
+
+def wiki_page(scope: Scope, topic: str, offset: int, limit: int) -> dict:
+    knowledge = scope.runtime.assistant.indexes.get(scope.id).knowledge
+    model = scope.runtime.wiki.snapshot(scope.id)
+    compiled = model.detail(topic)
+    if topic in knowledge.names:
+        page = knowledge.page(topic, offset=offset, limit=limit)
+    elif compiled:
+        page = {"id": topic, "title": model.topics[topic].title, "total": 0, "relations": [], "alternatives": {},
+                "documents": len({source["document_id"] for source in model.topics[topic].evidence.values()})}
+    else:
+        raise LookupError("找不到有生效来源的 Wiki 主题。")
+    return {**page, "compiled": compiled}
 
 
 @router.get("/api/workspaces/{workspace}/wiki/{topic}")
 def wiki_topic(scope: Scope, topic: str, offset: Annotated[int, Query(ge=0)] = 0,
               limit: Annotated[int, Query(ge=1, le=50)] = 24):
-    return scope.runtime.assistant.indexes.get(scope.id).knowledge.page(topic, offset=offset, limit=limit)
+    return wiki_page(scope, topic, offset, limit)
 
 
 @router.get("/api/workspaces/{workspace}/wiki/{topic}/markdown")
 def wiki_markdown(scope: Scope, topic: str):
-    page = scope.runtime.assistant.indexes.get(scope.id).knowledge.page(topic, limit=100)
+    page = wiki_page(scope, topic, 0, 100)
     lines = [f"# {plain_markdown(page['title'])}", ""]
+    compiled = page["compiled"]
+    if compiled:
+        lines.extend(("## " + ("模型整理" if compiled["method"] == "model" else "原文摘录"), ""))
+        for point in compiled["points"]:
+            lines.append(f"- {plain_markdown(point['text'])}")
+            for source in point["sources"]:
+                lines.append(f"  - {plain_markdown(source['name'])} / {plain_markdown(source['location'])}")
+                lines.append(f"    > {plain_markdown(source['quote'])}")
+        for neighbor in compiled["related"]:
+            lines.append(f"- 关联主题 · [{plain_markdown(neighbor['title'])}](wiki-{neighbor['id']}.md)")
+        lines.append("")
     for kind, values in page["alternatives"].items():
         lines.append(f"- {plain_markdown(kind)}有不同记录 · {plain_markdown('、'.join(values))}")
     for edge in page["relations"]:

@@ -55,7 +55,8 @@ export function turnElement(turn, id, thread, actions) {
   const isRecall = result.kind === "memory_recall";
   const isProposal = result.kind === "memory_proposal";
   const title = isRecall ? "工作区记忆" : isProposal ? "记忆建议"
-    : result.mode === "triage" ? "工单排查" : result.graph_paths ? "关系路径" : "知识答复";
+    : result.mode === "triage" ? "工单排查" : result.graph_paths ? "关系路径"
+    : result.mode === "wiki" ? "Wiki 问答" : "知识答复";
   const status = answerStatus[result.status] || answerStatus.insufficient;
   header.append(el("h2", title));
   if (!isProposal && !isRecall) header.append(pill(...status));
