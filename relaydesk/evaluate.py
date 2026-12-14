@@ -77,7 +77,7 @@ def run(gateway: Gateway | None = None, limit: int | None = None) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="运行 RelayDesk 固定题集，完全离线")
+    parser = argparse.ArgumentParser(description="运行 轻答 固定题集，完全离线")
     parser.add_argument("--json", action="store_true", help="输出每题结果和汇总指标")
     parser.add_argument("--check", action="store_true", help="固定题集的状态、证据覆盖或引文不达标时返回失败")
     parser.add_argument("--with-models", action="store_true", help="明确使用当前模型配置运行虚构评测资料")

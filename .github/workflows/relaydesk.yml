@@ -1,4 +1,4 @@
-name: RelayDesk checks
+name: 轻答回归测试
 
 on: [push, pull_request]
 

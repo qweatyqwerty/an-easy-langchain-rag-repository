@@ -37,7 +37,7 @@ Thumbs.db
 # 日志文件
 *.log
 
-# RelayDesk local database, including SQLite WAL and SHM files
+# 轻答 local database, including SQLite WAL and SHM files
 data/*.sqlite3*
 data/soak-*.jsonl
 data/relaydesk-model-evaluation.json

@@ -10,6 +10,7 @@ from .knowledge import normalize
 from .models import ModelError
 from .retrieval import index_vectors
 from .runtime import AppRuntime, Scope
+from .wiki_graph import build_graph
 
 router = APIRouter(tags=["知识库"])
 
@@ -148,6 +149,15 @@ def wiki(scope: Scope, q: Annotated[str, Query(max_length=100)] = "",
     return {"topics": [{"id": key, "title": names[key], "compiled": key in model.topics,
                         "relations": len(knowledge.outgoing.get(key, [])) + len(knowledge.incoming.get(key, []))}
                        for key in keys[offset:offset + limit]], "total": len(keys), "more": offset + limit < len(keys)}
+
+
+@router.get("/api/workspaces/{workspace}/wiki-graph")
+def wiki_graph(scope: Scope, center: Annotated[str | None, Query(max_length=80)] = None,
+               hops: Annotated[int, Query(ge=1, le=3)] = 2,
+               kind: Literal["all", "support", "wiki"] = "all"):
+    knowledge = scope.runtime.assistant.indexes.get(scope.id).knowledge
+    snapshot = scope.runtime.wiki.snapshot(scope.id)
+    return build_graph(knowledge, snapshot, center, hops, kind)
 
 
 class WikiSettings(BaseModel):

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#152133">
-  <meta name="description" content="RelayDesk 售后支持与知识协作工作台">
-  <title>RelayDesk · 技术支持工作台</title>
+  <meta name="description" content="轻答 智能客服工作台，支持售后咨询、溯源排障、工单交接和复盘。">
+  <title>轻答 · 智能客服工作台</title>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/app.js" type="module"></script>
 </head>
@@ -13,7 +13,7 @@
   <a class="skip" href="#content">跳到主内容</a>
   <div class="shell">
     <aside class="rail">
-      <header class="brand"><span class="brand-mark" aria-hidden="true"></span><div><strong>RelayDesk</strong><small>技术支持工作台</small></div></header>
+      <header class="brand"><span class="brand-mark" aria-hidden="true"></span><div><strong>轻答</strong><small>智能客服工作台</small></div></header>
       <div class="workspace-picker">
         <label class="sr-only" for="workspace-select">切换知识库</label>
         <select id="workspace-select"></select>
@@ -23,13 +23,14 @@
       <nav class="nav" aria-label="工作台导航">
         <div class="nav-group">
           <p>工作台</p>
-          <button type="button" data-view="assistant" aria-current="page"><span aria-hidden="true">✧</span>智能助手</button>
+          <button type="button" data-view="assistant" aria-current="page"><span aria-hidden="true">✧</span>客服助手</button>
           <button type="button" data-view="incidents"><span aria-hidden="true">▣</span>工单看板</button>
         </div>
         <div class="nav-group">
           <p>知识库</p>
           <button type="button" data-view="documents"><span aria-hidden="true">▤</span>资料库</button>
           <button type="button" data-view="wiki"><span aria-hidden="true">◇</span>主题 Wiki</button>
+          <button type="button" data-view="knowledge-graph"><span aria-hidden="true">⌘</span>知识图谱</button>
           <button type="button" data-view="search"><span aria-hidden="true">⌕</span>检索测试</button>
         </div>
         <div class="nav-group">
@@ -52,14 +53,14 @@
 
     <main id="content" class="main" tabindex="-1">
       <header class="topbar">
-        <div class="breadcrumb"><span id="scope">RelayDesk</span><span aria-hidden="true">/</span><strong id="view-title">智能助手</strong></div>
+        <div class="breadcrumb"><span id="scope">轻答</span><span aria-hidden="true">/</span><strong id="view-title">客服助手</strong></div>
         <div class="top-actions"><span id="provider" class="pill">连接中</span><button type="button" id="mobile-history" class="secondary" aria-expanded="false" aria-controls="history-panel">会话</button></div>
       </header>
 
-      <section id="view-assistant" class="assistant-view inspector-closed" aria-label="智能助手">
+      <section id="view-assistant" class="assistant-view inspector-closed" aria-label="客服助手">
         <section class="conversation" aria-label="会话内容">
           <header class="thread-top">
-            <div><h1 id="thread-title">智能助手</h1><p id="thread-meta">选择知识库后开始提问。</p></div>
+            <div><h1 id="thread-title">客服助手</h1><p id="thread-meta">选择知识库后开始提问。</p></div>
             <div class="thread-actions">
               <button type="button" id="inspector-toggle" class="secondary" aria-expanded="false" aria-controls="inspector">证据与进度</button>
               <button type="button" id="rename-thread" class="quiet" hidden>重命名</button>
@@ -69,25 +70,25 @@
           <div id="conversation-scroll" class="conversation-scroll">
             <div id="welcome">
               <div class="hero">
-                <div><h2>从产品资料找到答案</h2><p>梳理排查步骤，核对升级条件，逐条回看引用。</p></div>
+                <div><h2>从客户反馈开始</h2><p>查产品资料，核对答复与排查步骤。需要继续跟进时，把证据和待查项记到工单。</p></div>
                 <div class="hero-art" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
               </div>
               <div id="examples">
-                <h2>从一个问题开始</h2>
+                <h2>售后接待示例</h2>
                 <div class="example-grid">
-                  <button type="button" data-question="Webhook 投递超时后会如何重试？"><span class="example-icon" aria-hidden="true">↯</span><span><strong>Webhook 投递超时</strong><small>重试间隔与耗尽条件</small></span><b aria-hidden="true">↗</b></button>
-                  <button type="button" data-question="遇到 SYNC-429 怎么处理？同步持续失败时怎么升级？" data-mode="triage"><span class="example-icon" aria-hidden="true">⇄</span><span><strong>同步任务触发限流</strong><small>处理步骤与升级路径</small></span><b aria-hidden="true">↗</b></button>
+                  <button type="button" data-question="客户反馈通知迟迟没收到。Webhook 投递超时后会如何重试？"><span class="example-icon" aria-hidden="true">↯</span><span><strong>客户反馈通知没送达</strong><small>查询 Webhook 重试和耗尽条件</small></span><b aria-hidden="true">↗</b></button>
+                  <button type="button" data-question="客户反馈数据同步失败，页面显示 SYNC-429。怎么处理？同步持续失败时怎么升级？" data-mode="triage"><span class="example-icon" aria-hidden="true">⇄</span><span><strong>客户反馈数据同步失败</strong><small>核对 SYNC-429 排查和升级条件</small></span><b aria-hidden="true">↗</b></button>
                   <button type="button" data-question="记住：偏好/答复格式 = 用排查清单分点回答"><span class="example-icon" aria-hidden="true">◈</span><span><strong>设置答复偏好</strong><small>生成一条待确认记忆</small></span><b aria-hidden="true">↗</b></button>
                 </div>
               </div>
               <div id="graph-example" hidden>
-                <h2>查看跨文档的告警路径</h2>
+                <h2>处理需要升级的客户故障</h2>
                 <div class="example-grid">
                   <button type="button" data-question="队列积压告警要通知哪里？" data-mode="graph"><span class="example-icon" aria-hidden="true">⇢</span><span><strong>队列积压告警</strong><small>沿链路查值班联系渠道</small></span><b aria-hidden="true">↗</b></button>
                 </div>
               </div>
               <div id="empty-workspace" class="empty-card" hidden>
-                <h2>添加工作区资料</h2><p>上传产品手册、FAQ 或排查指南，即可开始带引用的问答。</p>
+                <h2>添加客服资料</h2><p>上传产品手册、FAQ 或排查指南，供客服答复和排查时查阅。</p>
                 <button type="button" id="empty-to-documents" class="secondary">打开知识库</button>
               </div>
             </div>
@@ -98,7 +99,7 @@
             <form id="ask" class="composer">
               <label for="question" class="sr-only">向知识库提问</label>
               <div id="document-scope" class="scope-row" hidden></div>
-              <textarea id="question" rows="2" maxlength="900" placeholder="输入产品问题、排查需求或「从记忆查找」…" required></textarea>
+              <textarea id="question" rows="2" maxlength="900" placeholder="输入客户问题、故障现象或「从记忆查找」…" required></textarea>
               <div class="compose-actions">
                 <div>
                   <label class="sr-only" for="mode">答复模式</label>
@@ -126,7 +127,7 @@
       <section id="view-incidents" class="management" aria-label="工单看板" hidden>
         <div id="incident-board">
           <header class="page-head">
-            <div><h1>工单看板</h1><p>跟踪待核项、处理状态和下一次更新。</p></div>
+            <div><h1>工单看板</h1><p>跟踪客户报障的待核项、处理状态和下次跟进时间。</p></div>
             <button type="button" id="incident-add" class="primary">＋ 新建工单</button>
           </header>
           <div id="incident-metrics" class="metric-row"></div>
@@ -168,6 +169,10 @@
 
       <section id="view-wiki" class="management reading-page" aria-label="主题 Wiki" hidden>
         <div id="wiki-page"></div>
+      </section>
+
+      <section id="view-knowledge-graph" class="management" aria-label="知识图谱" hidden>
+        <div id="knowledge-graph-page"></div>
       </section>
 
       <section id="view-search" class="management reading-page" aria-labelledby="search-title" hidden>

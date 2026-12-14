@@ -10,7 +10,7 @@ from .runtime import Runtime
 
 
 def main():
-    parser = argparse.ArgumentParser(description="启动 RelayDesk 技术支持工作台")
+    parser = argparse.ArgumentParser(description="启动 轻答 智能客服工作台")
     parser.add_argument("--port", default=8765, type=int)
     parser.add_argument("--access-log", action="store_true", help="记录本机 HTTP 访问日志")
     worker_mode = parser.add_mutually_exclusive_group()
@@ -21,7 +21,7 @@ def main():
         path, gateway = environment()
         runtime = Runtime(path, gateway, getenv("RELAYDESK_PGVECTOR_DSN", ""))
         runtime.worker.start()
-        print("RelayDesk Worker 已启动。按 Ctrl+C 停止。", flush=True)
+        print("轻答 Worker 已启动。按 Ctrl+C 停止。", flush=True)
         try:
             while True:
                 sleep(0.75)

@@ -23,7 +23,7 @@ export function graphResults(data, host) {
   if (data.truncated) host.append(el("p", "已达路径展示上限。", "muted"));
 }
 
-export function mountWiki({ scope, active, navigate, openJobs, run }) {
+export function mountWiki({ scope, active, navigate, openJobs, openGraph, run }) {
   let serial = 0;
   let query = "";
 
@@ -76,8 +76,10 @@ export function mountWiki({ scope, active, navigate, openJobs, run }) {
     if (offset) body.append(button("上一页", run(() => list(Math.max(0, offset - 24))), "secondary"));
     if (result.more) body.append(button("下一页", run(() => list(offset + 24)), "secondary"));
     const heading = header("主题 Wiki", "按主题浏览资料中的关系、相关条目和原文出处。");
+    const actions = el("div", undefined, "button-row");
+    actions.append(button("打开知识图谱", run(() => openGraph())));
+    heading.append(actions);
     if (settings.enabled) {
-      const actions = el("div", undefined, "button-row");
       if (settings.job) {
         actions.append(button("查看编译任务", run(openJobs), "secondary"));
       } else {
@@ -104,7 +106,6 @@ export function mountWiki({ scope, active, navigate, openJobs, run }) {
         } finally { automatic.disabled = false; }
       }));
       actions.append(field("新增资料自动更新", automatic));
-      heading.append(actions);
       body.prepend(el("p", `${settings.pages} 个已编译主题 · ${settings.remaining_sources} 个片段待提炼 · ${settings.remaining_pages} 个主题待整理。更新时会把相关资料发送到配置的聊天模型。`, "muted"));
     }
     $("wiki-page").replaceChildren(heading, body);
@@ -122,7 +123,9 @@ export function mountWiki({ scope, active, navigate, openJobs, run }) {
     markdown.href = `${path}/${key}/markdown`;
     markdown.download = "";
     const heading = header(page.title, `${page.documents} 份生效资料${page.total ? ` · ${page.total} 条来源关系` : ""}`);
-    heading.append(markdown);
+    const actions = el("div", undefined, "button-row");
+    actions.append(button("在图谱中查看", run(() => openGraph(key))), markdown);
+    heading.append(actions);
     if (page.compiled && offset === 0) {
       const { method, revision, points, related } = page.compiled;
       const article = el("section", undefined, "panel wiki-relation wiki-compiled");

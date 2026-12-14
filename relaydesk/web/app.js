@@ -2,6 +2,7 @@ import { request, watchJob, workspace } from "./transport.js";
 import { $, button, closeDialog, dialogForm, el, field, formatDate, metric, notify, pill, showDialog, stages } from "./ui.js";
 import { inspectorView, turnElement } from "./conversation.js";
 import { mountIncidents } from "./incidents.js";
+import { mountKnowledgeGraph } from "./knowledge-graph.js";
 import { graphResults, mountWiki } from "./wiki.js";
 import { openReport } from "./reports.js";
 import { readRoute, routeHash, views } from "./navigation.js";
@@ -63,7 +64,14 @@ const incidents = mountIncidents({
 
 const wiki = mountWiki({
   scope, active: key => state.view === "wiki" && state.key === key,
-  navigate: key => setView("wiki", { key }), openJobs: () => setView("jobs"), run
+  navigate: key => setView("wiki", { key }), openJobs: () => setView("jobs"),
+  openGraph: key => setView("knowledge-graph", { key }), run
+});
+
+const knowledgeGraph = mountKnowledgeGraph({
+  scope, active: key => state.view === "knowledge-graph" && state.key === key,
+  navigate: key => setView("knowledge-graph", { key }), wiki: key => setView("wiki", { key }),
+  documentPage: openDocument, run
 });
 
 function renderCatalog() {
@@ -134,6 +142,7 @@ async function switchWorkspace(id, destination, record = "push") {
   state.current = next;
   incidents.clear();
   wiki.clear();
+  knowledgeGraph.clear();
   $("document-read").replaceChildren();
   $("report-page").replaceChildren();
   state.summary = {};
@@ -187,6 +196,7 @@ async function setView(view, {
   const changed = state.view !== view || state.key !== key || state.panel !== panel;
   if (load && view === "assistant" && changed) ++threadToken;
   if (changed) closeDialog();
+  if (state.view === "knowledge-graph" && view !== state.view) knowledgeGraph.close();
   detachReport?.();
   detachReport = null;
   const id = scope();
@@ -258,6 +268,7 @@ async function setView(view, {
         run(() => setView("wiki")), "quiet"), el("p", error.message, "empty"));
     }
   }
+  if (view === "knowledge-graph") await knowledgeGraph.open(key);
   if (view === "reports" && key) {
     $("report-page").replaceChildren(el("p", "正在加载支持报告…", "muted"));
     try {
@@ -427,9 +438,9 @@ function toggleInspector(open, moveFocus = true) {
 
 function renderThread() {
   const thread = state.thread;
-  $("thread-title").textContent = openingThread() ? "正在打开会话…" : thread?.title || "智能助手";
+  $("thread-title").textContent = openingThread() ? "正在打开会话…" : thread?.title || views.assistant;
   $("thread-meta").textContent = thread ? `${thread.archived ? "已归档 · " : ""}${thread.revision} 轮问答 · ${formatDate(thread.updated_at)}`
-    : "在当前知识库中开始一个会话。";
+    : "在当前知识库中查询客户问题。";
   $("rename-thread").hidden = !thread;
   $("archive-thread").hidden = !thread;
   $("archive-thread").textContent = thread?.archived ? "恢复会话" : "归档";

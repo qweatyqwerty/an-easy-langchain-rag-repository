@@ -248,6 +248,54 @@ kbd { font: 10px ui-monospace, monospace; background: #edf2f7; border-radius: 4p
 .wiki-relation button + button { margin-inline-start: 6px; }
 .wiki-compiled section { padding-block: 6px 12px; }
 .wiki-compiled section + section { border-top: 1px solid var(--line); }
+.kg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(235px, 280px); align-items: start; gap: 12px; }
+.kg-toolbar, .kg-controls, .kg-search { display: flex; align-items: center; gap: 7px; }
+.kg-toolbar { flex-wrap: wrap; padding: 12px; }
+.kg-search { flex: 1 1 190px; }
+.kg-search input, .kg-toolbar select { min-width: 0; border: 1px solid #ccd8e7; border-radius: 7px; background: white; padding: 7px 8px; font-size: 12px; }
+.kg-search input { flex: 1; width: 100%; }
+.kg-toolbar label { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.kg-matches { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px; }
+.kg-matches:empty { display: none; }
+.kg-controls { justify-content: flex-end; border-top: 1px solid var(--line); padding: 7px 12px; background: #f7f9fc; }
+.kg-viewport {
+  position: relative; height: clamp(355px, 61vh, 620px); overflow: hidden; cursor: grab; touch-action: none;
+  background: radial-gradient(#cddcf0 .8px, transparent 1px) 0 0 / 22px 22px, linear-gradient(140deg, #f0f6ff, #fafbff 55%, #edf9f7);
+}
+.kg-viewport:active { cursor: grabbing; }
+.kg-world { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.kg-world canvas { position: absolute; width: 100%; height: 100%; }
+.kg-node, .kg-edge { position: absolute; transform: translate(-50%, -50%); }
+.kg-node {
+  --accent: #345ec5;
+  width: 168px; height: 58px; padding: 6px 12px; text-align: left;
+  z-index: 1; border: 1px solid #cfdbed; border-radius: 13px; background: white; color: #173150;
+  font-size: 13px; font-weight: 650; box-shadow: 0 4px 12px #22487510;
+  transition: opacity .16s, box-shadow .16s;
+}
+.kg-node small { display: flex; align-items: center; gap: 6px; color: var(--accent); font-size: 10px; }
+.kg-node small::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.kg-node span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 3px; }
+.kg-node--wiki { --accent: #7041b3; background: #f7f4ff; border-color: #d7c8fa; }
+.kg-node--document { --accent: #117663; background: #edfcf6; border-color: #a2ddcf; }
+.kg-code { --accent: #b95014; background: #fff7ed; border-color: #f5cfaa; }
+.kg-muted { opacity: .52; }
+.kg-node:hover, .kg-node[aria-pressed="true"] { opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 3px #547acd22; }
+.kg-node:focus-visible, .kg-edge:focus-visible { z-index: 2; }
+.kg-edge { max-width: 80px; padding: 2px 5px; border-radius: 5px; border: 1px solid #c9d5e4; background: #fff; color: #41556e; font-size: 10px; white-space: nowrap; }
+.kg-edge:hover, .kg-edge.active { background: #eaf1fe; border-color: var(--blue); color: #1747a8; }
+.kg-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; padding: 9px 12px; border-top: 1px solid var(--line); }
+.kg-detail { padding: 15px; overflow-wrap: anywhere; }
+.kg-detail h2 { font-size: 16px; line-height: 1.45; margin-bottom: 10px; }
+.kg-type { color: var(--blue-dark); font-size: 12px; margin-bottom: 5px; }
+.kg-neighbors { display: grid; gap: 6px; margin-top: 12px; }
+.kg-neighbors button { padding: 7px 8px; font-size: 12px; }
+.kg-proof { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; display: grid; justify-items: start; gap: 6px; font-size: 12px; line-height: 1.65; }
+.kg-proof button { text-align: left; }
+@media (max-width: 940px) {
+  .kg-grid { grid-template-columns: minmax(0, 1fr); }
+  .kg-viewport { height: clamp(330px, 53vh, 480px); }
+}
 .search-panel .search-form { padding: 14px 16px; }
 .search-panel .search-hits { padding: 14px 16px 16px; }
 .segment { display: flex; flex-wrap: wrap; gap: 4px; }

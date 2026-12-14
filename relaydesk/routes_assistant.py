@@ -102,7 +102,7 @@ def export_notes(scope: Scope, thread_id: str, revision: int):
     if not turn:
         raise HTTPException(404, "找不到此轮会话。")
     result = turn["result"]
-    lines = ["# RelayDesk 排查笔记", "", "## 问题", "", plain_markdown(turn["question"]), "", "## 资料结论", ""]
+    lines = ["# 轻答 排查笔记", "", "## 问题", "", plain_markdown(turn["question"]), "", "## 资料结论", ""]
     for claim in result["claims"]:
         lines.append(f"- {plain_markdown(claim['text'])}")
         for source in claim["sources"]:
@@ -115,7 +115,7 @@ def export_notes(scope: Scope, thread_id: str, revision: int):
         lines += ["", "## 待核对", ""]
         lines.extend(f"- {plain_markdown(gap)}" for gap in result["gaps"])
     return Response("\n".join(lines) + "\n", media_type="text/markdown",
-                    headers={"Content-Disposition": f'attachment; filename="relaydesk-turn-{revision}.md"'})
+                    headers={"Content-Disposition": f'attachment; filename="qingda-turn-{revision}.md"'})
 
 
 @router.get("/api/workspaces/{workspace}/memory-settings")

@@ -38,7 +38,7 @@ def create_app(db_path: Path | None = None, gateway: Gateway | None = None, *, e
                 await run_in_threadpool(runtime.worker.stop)
             await run_in_threadpool(runtime.close)
 
-    app = FastAPI(title="RelayDesk", version="3.0.0", lifespan=lifespan)
+    app = FastAPI(title="轻答", version="3.0.0", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
     @app.middleware("http")
@@ -49,7 +49,7 @@ def create_app(db_path: Path | None = None, gateway: Gateway | None = None, *, e
             if request.headers.get("sec-fetch-site") == "cross-site" or (
                 origin and origin not in (f"http://{host}", f"https://{host}")
             ):
-                return JSONResponse({"detail": "请从 RelayDesk 本地工作台发起操作。"}, status_code=403)
+                return JSONResponse({"detail": "请从 轻答 本地工作台发起操作。"}, status_code=403)
         response = await call_next(request)
         if request.url.path.startswith("/api/") and response.media_type != "text/event-stream":
             response.headers.setdefault("Cache-Control", "no-store")

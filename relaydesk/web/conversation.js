@@ -68,7 +68,7 @@ export function turnElement(turn, id, thread, actions) {
   if (!isProposal && revision) {
     const exportLink = el("a", "下载笔记", "quiet");
     exportLink.href = workspace(id, `/threads/${thread.id}/notes/${revision}`);
-    exportLink.download = `relaydesk-turn-${revision}.md`;
+    exportLink.download = `qingda-turn-${revision}.md`;
     controls.append(exportLink);
   }
   header.append(controls);

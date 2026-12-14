@@ -85,6 +85,11 @@ class ModelWikiTests(unittest.TestCase):
             self.assertEqual(compiled["method"], "model")
             self.assertEqual(len(compiled["points"]), 1)
             self.assertEqual({source["document_id"] for source in compiled["points"][0]["sources"]}, {first, second})
+            graph_path = scope + "/wiki-graph"
+            graph_query = {"center": entity_id("队列巡检"), "kind": "wiki", "hops": 1}
+            graph = client.get(graph_path, params=graph_query).json()
+            self.assertEqual({node["document_id"] for node in graph["nodes"] if node["kind"] == "document"}, {first, second})
+            self.assertEqual({edge["relation"] for edge in graph["edges"]}, {"引用"})
             self.assertEqual(client.get(unrelated).json()["compiled"]["revision"], 1)
             self.assertEqual(client.get(queue_topic.replace("personal", "demo")).status_code, 404)
             self.assertIn("second.txt", client.get(queue_topic + "/markdown").text)
@@ -100,6 +105,8 @@ class ModelWikiTests(unittest.TestCase):
 
             self.assertEqual(client.patch(scope + "/documents/" + second, json={"retired": True}).status_code, 200)
             stale = client.get(queue_topic).json()["compiled"]
+            current = client.get(graph_path, params=graph_query).json()
+            self.assertEqual({node["document_id"] for node in current["nodes"] if node["kind"] == "document"}, {first})
             self.assertEqual(stale["method"], "pending")
             self.assertNotIn(later, str(stale))
             run_wiki()

@@ -39,6 +39,14 @@ class KnowledgeTests(unittest.TestCase):
             self.assertEqual(markdown.status_code, 200, markdown.text)
             self.assertIn(f"wiki-{entity_id('投递值班')}.md", markdown.text)
             self.assertIn(plain_markdown(source_texts[-1].rstrip("。")), markdown.text)
+            graph_path = f"{base}/wiki-graph"
+            center = entity_id("快递积压告警")
+            local = client.get(graph_path, params={"center": center, "hops": 1}).json()
+            self.assertEqual([edge["relation"] for edge in local["edges"]], ["属于"])
+            full = client.get(graph_path, params={"center": center, "hops": 3}).json()
+            self.assertEqual([edge["relation"] for edge in full["edges"]], ["属于", "升级至", "联系渠道"])
+            self.assertEqual([edge["sources"][0]["document_id"] for edge in full["edges"]], ids)
+            self.assertEqual(client.get("/api/workspaces/demo/wiki-graph", params={"center": center}).status_code, 404)
 
             thread = client.post(f"{base}/threads").json()["id"]
             path = f"{base}/threads/{thread}"
@@ -59,6 +67,8 @@ class KnowledgeTests(unittest.TestCase):
             retired = client.patch(f"{base}/documents/{ids[-1]}", json={"retired": True})
             self.assertEqual(retired.status_code, 200, retired.text)
             self.assertEqual(client.get(topic_path).status_code, 404)
+            current = client.get(graph_path, params={"center": center, "hops": 3}).json()
+            self.assertNotIn(channel, {node["id"] for node in current["nodes"]})
             probe = client.get(f"{base}/search", params={"strategy": "graph", "q": question}).json()
             self.assertEqual(probe["paths"], [])
             self.assertEqual(client.get(path).json()["turns"][0]["result"], first)

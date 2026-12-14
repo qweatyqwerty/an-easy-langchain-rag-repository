@@ -1,9 +1,9 @@
 export const views = {
-  assistant: "智能助手", incidents: "工单看板", documents: "资料库", wiki: "主题 Wiki",
-  search: "检索测试", memories: "工作区记忆", jobs: "任务中心", reports: "支持报告"
+  assistant: "客服助手", incidents: "工单看板", documents: "资料库", wiki: "主题 Wiki",
+  "knowledge-graph": "知识图谱", search: "检索测试", memories: "工作区记忆", jobs: "任务中心", reports: "支持报告"
 };
 
-const keyed = new Set(["assistant", "incidents", "documents", "wiki", "reports"]);
+const keyed = new Set(["assistant", "incidents", "documents", "wiki", "knowledge-graph", "reports"]);
 const incidentPanels = new Set(["evidence", "timeline", "publication"]);
 const numeric = /^[1-9]\d{0,8}$/;
 const identifier = /^[a-zA-Z0-9_-]{1,80}$/;

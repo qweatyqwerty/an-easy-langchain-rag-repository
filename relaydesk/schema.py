@@ -233,7 +233,7 @@ def migrate(connection: sqlite3.Connection) -> None:
     connection.execute("BEGIN IMMEDIATE")
     revision = connection.execute("PRAGMA user_version").fetchone()[0]
     if revision > len(MIGRATIONS):
-        raise RuntimeError("数据库来自更新版本的 RelayDesk。")
+        raise RuntimeError("数据库来自更新版本的 轻答。")
     for number, migration in enumerate(MIGRATIONS[revision:], start=revision + 1):
         # executescript would commit the migration lock before running its statements.
         statement = ""
