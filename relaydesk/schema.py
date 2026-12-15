@@ -226,6 +226,15 @@ MIGRATIONS = (
         PRIMARY KEY(workspace, topic_id)
     );
     """,
+    """
+    ALTER TABLE wiki_model_sources ADD COLUMN relations TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE threads ADD COLUMN customer TEXT NOT NULL DEFAULT '';
+    ALTER TABLE memories ADD COLUMN customer TEXT NOT NULL DEFAULT '';
+    DROP INDEX active_memory_slot;
+    CREATE UNIQUE INDEX active_memory_slot ON memories(workspace, customer, slot) WHERE status = 'active';
+    CREATE INDEX customer_memory ON memories(workspace, customer, status, updated_at DESC);
+    CREATE INDEX customer_threads ON threads(workspace, customer, archived, updated_at DESC);
+    """,
 )
 
 

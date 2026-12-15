@@ -1,4 +1,4 @@
-import { request, watchJob, workspace } from "./transport.js";
+import { request, watchJob, workspace, customerFor } from "./transport.js";
 import { $, button, closeDialog, dialogForm, el, field, formatDate, metric, notify, pill, showDialog, stages } from "./ui.js";
 import { inspectorView, turnElement } from "./conversation.js";
 import { mountIncidents } from "./incidents.js";
@@ -134,12 +134,14 @@ async function switchWorkspace(id, destination, record = "push") {
   if (!next) return;
   const token = ++workspaceToken;
   ++threadToken;
+  ++memoryToken;
   closeDialog();
   stopWatch();
   toggleInspector(false, false);
   $("history-panel").classList.remove("expanded");
   $("mobile-history").setAttribute("aria-expanded", "false");
   state.current = next;
+  $("customer-select").textContent = "客户 · " + (customerFor(id) || "未分配");
   incidents.clear();
   wiki.clear();
   knowledgeGraph.clear();
@@ -179,7 +181,7 @@ async function switchWorkspace(id, destination, record = "push") {
   updateBadges();
   renderDocuments();
   const view = destination?.view || (state.view === "reports" ? "incidents" : state.view);
-  const key = destination ? destination.key : view === "assistant" ? saved(`relaydesk-thread-${id}`) : null;
+  const key = destination ? destination.key : view === "assistant" ? saved(`relaydesk-thread-${id}-${customerFor(id)}`) : null;
   const panel = destination?.panel || null;
   await setView(view, { key, panel, load: false, record });
   const opening = viewToken;
@@ -188,7 +190,7 @@ async function switchWorkspace(id, destination, record = "push") {
 }
 
 async function setView(view, {
-  key = view === "assistant" ? state.thread?.id || saved(`relaydesk-thread-${scope()}`) : null,
+  key = view === "assistant" ? state.thread?.id || saved(`relaydesk-thread-${scope()}-${customerFor(scope())}`) : null,
   panel = null, inspect, load = true, record = "push"
 } = {}) {
   if (!Object.hasOwn(views, view)) return;
@@ -300,7 +302,7 @@ async function setView(view, {
       catch (error) {
         if (!isCurrent()) return;
         if (error.status !== 404) throw error;
-        saved(`relaydesk-thread-${id}`, null);
+        saved(`relaydesk-thread-${id}-${customerFor(id)}`, null);
         await setView("assistant", { key: null, record: "replace" });
         notify("会话不存在，已返回助手。", true);
         return;
@@ -337,7 +339,8 @@ function renderHistory(more = !$("threads-more").hidden) {
   $("history-active").setAttribute("aria-pressed", String(!state.archived));
   $("history-archived").setAttribute("aria-pressed", String(state.archived));
   const nodes = state.threadItems.map(item => {
-    const row = button("", run(() => openThread(item.id)), "");
+    const row = button("", run(() => { closeHistory(); return openThread(item.id); }), "");
+    row.title = item.title;
     row.append(el("span", item.title), el("small", `${formatDate(item.updated_at)} · ${item.revision} 轮`));
     if (item.id === state.thread?.id) row.setAttribute("aria-current", "true");
     return row;
@@ -360,7 +363,7 @@ async function openThread(threadId, navigate = true, revision = null) {
   state.inspecting = revision;
   state.idempotency = null;
   state.inspector = "evidence";
-  saved(`relaydesk-thread-${id}`, found.id);
+  saved(`relaydesk-thread-${id}-${customerFor(id)}`, found.id);
   renderThread();
   renderHistory();
   if (found.active_job) {
@@ -370,6 +373,7 @@ async function openThread(threadId, navigate = true, revision = null) {
 }
 
 async function newThread() {
+  closeHistory();
   const id = scope();
   if (!id) return;
   const version = ++threadToken;
@@ -382,7 +386,7 @@ async function newThread() {
   state.inspector = "evidence";
   state.idempotency = null;
   $("question").value = "";
-  saved(`relaydesk-thread-${id}`, thread.id);
+  saved(`relaydesk-thread-${id}-${customerFor(id)}`, thread.id);
   renderThread();
   await Promise.all([setView("assistant"), loadHistory(), loadSummary()]);
   $("question").focus();
@@ -586,10 +590,10 @@ async function sendQuestion() {
       thread = await request(workspace(id, "/threads"), { method: "POST" });
       if (id !== scope() || version !== threadToken) return;
       state.thread = thread;
-      saved(`relaydesk-thread-${id}`, thread.id);
+      saved(`relaydesk-thread-${id}-${customerFor(id)}`, thread.id);
       if (state.view === "assistant") await setView("assistant", { key: thread.id, load: false, record: "replace" });
     }
-    const payload = { question, revision: thread.revision, mode: $("mode").value, document_ids: [...state.scoped].sort() };
+    const payload = { question, quick: $("quick").checked, revision: thread.revision, mode: $("mode").value, document_ids: [...state.scoped].sort() };
     const identity = JSON.stringify([id, thread.id, payload]);
     if (state.idempotency?.identity !== identity) state.idempotency = { identity, key: randomKey() };
     const job = await request(workspace(id, `/threads/${thread.id}/runs`), {
@@ -728,6 +732,25 @@ async function loadJobMetrics() {
 }
 
 $("workspace-select").addEventListener("change", run(() => switchWorkspace($("workspace-select").value)));
+$("customer-select").addEventListener("click", run(async () => {
+  const id = scope();
+  const customers = await request(workspace(id, "/customers"));
+  if (id !== scope()) return;
+  const input = el("input");
+  Object.assign(input, { name: "customer", value: customerFor(id), maxLength: 40,
+    placeholder: "例如 C-1001，留空回到未分配", pattern: "[A-Za-z0-9_\\-]*" });
+  const choices = el("datalist");
+  choices.id = "customers";
+  input.setAttribute("list", choices.id);
+  for (const value of customers) choices.append(new Option(value, value));
+  const hint = el("p", "输入或选择客户编号。会话和记忆按编号分开，资料库共享。切换会清空未发送内容。", "muted");
+  showDialog("切换客户", "会话与记忆", dialogForm([hint, field("客户编号（字母、数字、下划线或短横线）", input), choices],
+    "切换", async data => {
+      sessionStorage.setItem("customer:" + id, data.get("customer"));
+      await switchWorkspace(id, { view: state.view === "memories" ? "memories" : "assistant" }, "replace");
+    }));
+}));
+
 $("workspace-add").addEventListener("click", () => showDialog("新建知识库", "",
   dialogForm([field("知识库名称", textInput("name", "", 40))], "创建知识库", async data => {
     const item = await request("/api/workspaces", { method: "POST", body: { name: data.get("name") } });
@@ -744,6 +767,11 @@ for (const control of document.querySelectorAll("[data-inspector]")) {
 $("inspector-toggle").addEventListener("click", () => toggleInspector($("inspector").hidden));
 $("inspector-close").addEventListener("click", () => toggleInspector(false));
 document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && $("history-panel").classList.contains("expanded") && !$("dialog").open) {
+    closeHistory();
+    $("mobile-history").focus();
+    return;
+  }
   if (event.key === "Escape" && state.view === "assistant" && !$("inspector").hidden && !$("dialog").open) {
     toggleInspector(false);
   }
@@ -759,9 +787,16 @@ for (const control of document.querySelectorAll("[data-question]")) {
     return sendQuestion();
   }));
 }
+function closeHistory() {
+  $("history-panel").classList.remove("expanded");
+  $("mobile-history").setAttribute("aria-expanded", "false");
+}
+$("history-close").addEventListener("click", () => { closeHistory(); $("mobile-history").focus(); });
 $("mobile-history").addEventListener("click", () => {
+  toggleInspector(false, false);
   const expanded = document.querySelector(".history").classList.toggle("expanded");
   $("mobile-history").setAttribute("aria-expanded", String(expanded));
+  if (expanded) $("thread-search").focus();
 });
 $("history-active").addEventListener("click", run(() => { state.archived = false; return loadHistory(); }));
 $("history-archived").addEventListener("click", run(() => { state.archived = true; return loadHistory(); }));
@@ -881,7 +916,7 @@ run(async () => {
     const settings = await request("/api/workspaces");
     state.catalog = settings.workspaces;
     state.settings = settings;
-    $("provider").textContent = settings.chat ? "聊天模型已配置" : "本地证据模式";
+    $("provider").textContent = [settings.chat_model, settings.embedding_model].filter(Boolean).join(" · ") || "本地证据模式";
     $("provider").classList.add("online");
     const requested = readRoute(location.hash);
     const valid = requested && state.catalog.some(item => item.id === requested.workspace);

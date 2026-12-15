@@ -102,15 +102,15 @@ class Memories:
         self.store = store
 
     def list(self, workspace: str, status: str | None = None, search: str = "", limit: int = 120,
-             offset: int = 0) -> list[dict]:
+             offset: int = 0, customer: str = "") -> list[dict]:
         pattern = escaped_like(search)
         with self.store.connect() as conn:
             rows = conn.execute("""
                 SELECT * FROM memories
-                WHERE workspace = ? AND (? IS NULL OR status = ?)
+                WHERE workspace = ? AND customer = ? AND (? IS NULL OR status = ?)
                 AND (title LIKE ? ESCAPE '!' OR content LIKE ? ESCAPE '!')
                 ORDER BY updated_at DESC, id LIMIT ? OFFSET ?
-            """, (workspace, status, status, pattern, pattern, limit, offset)).fetchall()
+            """, (workspace, customer, status, status, pattern, pattern, limit, offset)).fetchall()
         return [dict(row) for row in rows]
 
     def settings(self, workspace: str) -> dict:
@@ -129,50 +129,54 @@ class Memories:
         return self.settings(workspace)
 
     @staticmethod
-    def _conflict(conn: sqlite3.Connection, workspace: str, slot: str, excluding: str = ""):
+    def _conflict(conn: sqlite3.Connection, workspace: str, slot: str, excluding: str = "", customer: str = ""):
         return conn.execute("""
-            SELECT * FROM memories WHERE workspace = ? AND slot = ? AND status = 'active' AND id != ?
-        """, (workspace, slot, excluding)).fetchone()
+            SELECT * FROM memories WHERE workspace = ? AND customer = ? AND slot = ? AND status = 'active' AND id != ?
+        """, (workspace, customer, slot, excluding)).fetchone()
 
     @classmethod
     def _insert(cls, conn: sqlite3.Connection, workspace: str, entry: Draft, status: str,
-                thread_id: str | None = None, turn: int | None = None) -> dict:
-        current = cls._conflict(conn, workspace, entry.slot)
+                thread_id: str | None = None, turn: int | None = None, customer: str = "") -> dict:
+        current = cls._conflict(conn, workspace, entry.slot, customer=customer)
         if current and current["content"] == entry.content:
             return dict(current)
         if current and status == "active":
             raise MemoryConflict("已有同主题记忆，请在记忆页编辑现有记录。", current["id"])
         if thread_id:
             pending = conn.execute("""
-                SELECT * FROM memories WHERE workspace = ? AND slot = ? AND content = ? AND status = 'pending'
-            """, (workspace, entry.slot, entry.content)).fetchone()
+                SELECT * FROM memories WHERE workspace = ? AND customer = ? AND slot = ? AND content = ? AND status = 'pending'
+            """, (workspace, customer, entry.slot, entry.content)).fetchone()
             if pending:
                 return dict(pending)
         memory_id = uuid4().hex
         conn.execute("""
-            INSERT INTO memories(id, workspace, kind, title, slot, content, status, source_thread, source_turn, origin)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO memories(id, workspace, kind, title, slot, content, status, source_thread, source_turn, origin, customer)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (memory_id, workspace, entry.kind, entry.title, entry.slot, entry.content, status,
-              thread_id, turn, entry.origin))
+              thread_id, turn, entry.origin, customer))
         return dict(conn.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone())
 
-    def create(self, workspace: str, entry: Draft) -> dict:
+    def create(self, workspace: str, entry: Draft, customer: str = "") -> dict:
         with self.store.connect(write=True) as conn:
-            if conn.execute("SELECT count(*) FROM memories WHERE workspace = ?", (workspace,)).fetchone()[0] >= 800:
+            if conn.execute("SELECT count(*) FROM memories WHERE workspace = ? AND customer = ?", (workspace, customer)).fetchone()[0] >= 800:
                 raise ValueError("工作区的记忆条数已达上限。")
-            return self._insert(conn, workspace, entry, "active")
+            return self._insert(conn, workspace, entry, "active", customer=customer)
 
     @classmethod
     def propose(cls, conn: sqlite3.Connection, workspace: str, entry: Draft, thread_id: str, turn: int) -> dict | None:
-        if conn.execute("SELECT count(*) FROM memories WHERE workspace = ?", (workspace,)).fetchone()[0] >= 800:
+        owner = conn.execute("SELECT customer FROM threads WHERE id = ? AND workspace = ?", (thread_id, workspace)).fetchone()
+        if owner is None:
+            raise ValueError("找不到记忆来源会话。")
+        customer = owner["customer"]
+        if conn.execute("SELECT count(*) FROM memories WHERE workspace = ? AND customer = ?", (workspace, customer)).fetchone()[0] >= 800:
             return None
-        return cls._insert(conn, workspace, entry, "pending", thread_id, turn)
+        return cls._insert(conn, workspace, entry, "pending", thread_id, turn, customer)
 
     def revise(self, workspace: str, memory_id: str, revision: int, entry: Draft | None,
-               action: str | None, replace_id: str | None = None) -> dict | None:
+               action: str | None, replace_id: str | None = None, customer: str = "") -> dict | None:
         with self.store.connect(write=True) as conn:
-            row = conn.execute("SELECT * FROM memories WHERE workspace = ? AND id = ?",
-                               (workspace, memory_id)).fetchone()
+            row = conn.execute("SELECT * FROM memories WHERE workspace = ? AND customer = ? AND id = ?",
+                               (workspace, customer, memory_id)).fetchone()
             if not row:
                 return None
             if row["revision"] != revision:
@@ -185,7 +189,7 @@ class Memories:
             next_entry = entry or Draft(row["kind"], row["title"], row["content"], row["origin"])
             if row["status"] not in ("pending", "active") and entry:
                 raise MemoryConflict("已归档的记录可查看来源。")
-            conflict = self._conflict(conn, workspace, next_entry.slot, memory_id) if status == "active" else None
+            conflict = self._conflict(conn, workspace, next_entry.slot, memory_id, customer) if status == "active" else None
             if conflict:
                 if action != "approve" or conflict["id"] != replace_id:
                     raise MemoryConflict("已有同主题记忆，确认后可以替换。", conflict["id"])
@@ -197,10 +201,10 @@ class Memories:
             """, (status, next_entry.kind, next_entry.title, next_entry.slot, next_entry.content, memory_id))
             return dict(conn.execute("SELECT * FROM memories WHERE id = ?", (memory_id,)).fetchone())
 
-    def delete(self, workspace: str, memory_id: str, revision: int) -> bool:
+    def delete(self, workspace: str, memory_id: str, revision: int, customer: str = "") -> bool:
         with self.store.connect(write=True) as conn:
-            existing = conn.execute("SELECT revision FROM memories WHERE workspace = ? AND id = ?",
-                                    (workspace, memory_id)).fetchone()
+            existing = conn.execute("SELECT revision FROM memories WHERE workspace = ? AND customer = ? AND id = ?",
+                                    (workspace, customer, memory_id)).fetchone()
             if not existing:
                 return False
             if existing["revision"] != revision:
@@ -219,8 +223,8 @@ class Memories:
             rows = conn.execute("""
                 SELECT v.memory_id, v.revision, v.embedding FROM memory_vectors v
                 JOIN memories m ON m.id = v.memory_id
-                WHERE m.workspace = ? AND m.status = 'active' AND v.model = ? AND m.revision = v.revision
-            """, (workspace, model)).fetchall()
+                WHERE m.workspace = ? AND m.customer = ? AND m.status = 'active' AND v.model = ? AND m.revision = v.revision
+            """, (workspace, items[0]["customer"], model)).fetchall()
         embeddings = {row["memory_id"]: json.loads(row["embedding"]) for row in rows
                       if row["memory_id"] in facts and row["revision"] == facts[row["memory_id"]]["revision"]}
         missing = [item for item in facts.values() if item["id"] not in embeddings][:MEMORY_VECTOR_BATCH]
@@ -257,11 +261,11 @@ class Memories:
                           key=lambda hit: (-hit[0], hit[1]))[:3]
         return {key: score for score, key in selected}
 
-    def context(self, workspace: str, question: str, gateway: Gateway | None = None) -> MemoryContext:
+    def context(self, workspace: str, question: str, gateway: Gateway | None = None, customer: str = "") -> MemoryContext:
         recall = RECALL.search(question)
         focus = question[recall.end():].strip("：:？? ") if recall else question
         terms = query_tokens(focus)
-        items = self.list(workspace, "active", limit=800)
+        items = self.list(workspace, "active", limit=800, customer=customer)
         semantic = (self._semantic(workspace, focus, items, gateway, bool(recall))
                     if gateway and gateway.embedding_model and terms else {})
         ranked = []

@@ -52,8 +52,8 @@ class Store:
         """, ((key, COMPILER_VERSION, compile_facts(text)) for key, text in chunks))
 
     @contextmanager
-    def connect(self, *, write: bool = False):
-        conn = sqlite3.connect(self.path, timeout=10)
+    def connect(self, *, write: bool = False, timeout: float = 10):
+        conn = sqlite3.connect(self.path, timeout=timeout)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         try:
@@ -183,21 +183,21 @@ class Store:
             return conn.execute("DELETE FROM documents WHERE workspace = ? AND id = ?",
                                 (workspace, document_id)).rowcount > 0
 
-    def create_thread(self, workspace: str) -> dict:
+    def create_thread(self, workspace: str, customer: str = "") -> dict:
         thread_id = str(uuid4())
         with self.connect() as conn:
-            conn.execute(f"INSERT INTO threads(id, workspace, updated_at) VALUES (?, ?, {NOW})",
-                         (thread_id, workspace))
+            conn.execute(f"INSERT INTO threads(id, workspace, customer, updated_at) VALUES (?, ?, ?, {NOW})",
+                         (thread_id, workspace, customer))
         return self.thread(workspace, thread_id)
 
-    def threads(self, workspace: str, archived: bool, search: str, limit: int, offset: int) -> dict:
+    def threads(self, workspace: str, archived: bool, search: str, limit: int, offset: int, customer: str = "") -> dict:
         pattern = escaped_like(search)
         with self.connect() as conn:
             rows = conn.execute("""
-                SELECT id, title, revision, archived, updated_at FROM threads
-                WHERE workspace = ? AND archived = ? AND title LIKE ? ESCAPE '!'
+                SELECT id, title, revision, archived, updated_at, customer FROM threads
+                WHERE workspace = ? AND customer = ? AND archived = ? AND title LIKE ? ESCAPE '!'
                 ORDER BY updated_at DESC, id LIMIT ? OFFSET ?
-            """, (workspace, int(archived), pattern, limit + 1, offset)).fetchall()
+            """, (workspace, customer, int(archived), pattern, limit + 1, offset)).fetchall()
         return {"items": [dict(row) for row in rows[:limit]], "more": len(rows) > limit}
 
     def update_thread(self, workspace: str, thread_id: str, title: str | None, archived: bool | None) -> bool:
@@ -221,7 +221,7 @@ class Store:
     def thread(self, workspace: str, thread_id: str) -> dict | None:
         with self.connect() as conn:
             conn.execute("BEGIN")
-            row = conn.execute("SELECT id, title, revision, archived, updated_at FROM threads WHERE workspace = ? AND id = ?",
+            row = conn.execute("SELECT id, title, revision, archived, updated_at, customer FROM threads WHERE workspace = ? AND id = ?",
                                (workspace, thread_id)).fetchone()
             if row is None:
                 return None

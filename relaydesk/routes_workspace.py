@@ -40,6 +40,7 @@ def attachment(file: UploadFile) -> tuple[str, bytes]:
 @router.get("/api/workspaces")
 def workspaces(runtime: AppRuntime):
     return {"workspaces": runtime.store.workspaces(),
+            "chat_model": runtime.gateway.chat_model, "embedding_model": runtime.gateway.embedding_model,
             "chat": bool(runtime.gateway.chat_model), "vectors": bool(runtime.gateway.embedding_model)}
 
 
@@ -49,19 +50,19 @@ def create_workspace(request: CreateWorkspace, runtime: AppRuntime):
 
 
 @router.get("/api/workspaces/{workspace}/summary")
-def summary(scope: Scope):
+def summary(scope: Scope, customer: Annotated[str, Query(max_length=40)] = ""):
     docs = scope.store.documents(scope.id, scope.runtime.gateway.vector_namespace)
     active = [doc for doc in docs if not doc["retired"]]
     with scope.store.connect() as conn:
         counts = conn.execute("""
             SELECT
-                (SELECT count(*) FROM threads WHERE workspace = ? AND archived = 0) AS threads,
-                (SELECT count(*) FROM memories WHERE workspace = ? AND status = 'active') AS memories,
-                (SELECT count(*) FROM memories WHERE workspace = ? AND status = 'pending') AS pending_memories,
+                (SELECT count(*) FROM threads WHERE workspace = ? AND customer = ? AND archived = 0) AS threads,
+                (SELECT count(*) FROM memories WHERE workspace = ? AND customer = ? AND status = 'active') AS memories,
+                (SELECT count(*) FROM memories WHERE workspace = ? AND customer = ? AND status = 'pending') AS pending_memories,
                 (SELECT count(*) FROM jobs WHERE workspace = ? AND status IN ('queued', 'running')) AS active_jobs,
                 (SELECT count(*) FROM jobs WHERE workspace = ? AND status = 'failed') AS failed_jobs,
                 (SELECT count(*) FROM jobs WHERE workspace = ? AND status = 'succeeded') AS completed_jobs
-        """, (scope.id,) * 6).fetchone()
+        """, (scope.id, customer) * 3 + (scope.id,) * 3).fetchone()
     return {**dict(counts), "documents": len(active), "retired_documents": len(docs) - len(active),
             "chunks": sum(doc["chunks"] for doc in active), "vectorized": sum(doc["vectorized"] for doc in active)}
 
@@ -154,10 +155,10 @@ def wiki(scope: Scope, q: Annotated[str, Query(max_length=100)] = "",
 @router.get("/api/workspaces/{workspace}/wiki-graph")
 def wiki_graph(scope: Scope, center: Annotated[str | None, Query(max_length=80)] = None,
                hops: Annotated[int, Query(ge=1, le=3)] = 2,
-               kind: Literal["all", "support", "wiki"] = "all"):
+               kind: Literal["all", "support", "wiki"] = "all", global_view: bool = False):
     knowledge = scope.runtime.assistant.indexes.get(scope.id).knowledge
     snapshot = scope.runtime.wiki.snapshot(scope.id)
-    return build_graph(knowledge, snapshot, center, hops, kind)
+    return build_graph(knowledge, snapshot, center, hops, kind, global_view)
 
 
 class WikiSettings(BaseModel):

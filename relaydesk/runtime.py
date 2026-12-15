@@ -105,7 +105,7 @@ class Runtime:
         thread_id, revision = lease.payload["thread_id"], lease.payload["revision"]
         with self.store.connect() as conn:
             turn = conn.execute("""
-                SELECT t.question, t.result FROM turns t JOIN threads h ON h.id = t.thread_id
+                SELECT t.question, t.result, h.customer FROM turns t JOIN threads h ON h.id = t.thread_id
                 WHERE h.workspace = ? AND t.thread_id = ? AND t.revision = ?
             """, (lease.workspace, thread_id, revision)).fetchone()
         if not turn or json.loads(turn["result"]).get("memory_job") != lease.id:
@@ -115,7 +115,7 @@ class Runtime:
             return
         if not self.gateway.chat_model:
             raise ValueError("请配置聊天模型后重试记忆提炼。")
-        candidates = memories.context(lease.workspace, turn["question"], self.gateway)
+        candidates = memories.context(lease.workspace, turn["question"], self.gateway, turn["customer"])
         self.queue.progress(lease, "memory_suggestion", {"matched": len(candidates.records), "semantic": len(candidates.semantic)})
         try:
             entry = model_proposal(self.gateway, turn["question"], candidates.records, retry_on_error=True)

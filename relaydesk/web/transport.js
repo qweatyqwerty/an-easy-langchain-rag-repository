@@ -1,6 +1,12 @@
 const terminal = new Set(["succeeded", "failed", "canceled"]);
 
+export const customerFor = id => sessionStorage.getItem("customer:" + id) || "";
+
 export function workspace(id, suffix) {
+  const customer = customerFor(id);
+  if (customer && /^\/(threads|memories|summary)(?:[/?]|$)/.test(suffix)) {
+    suffix += (suffix.includes("?") ? "&" : "?") + "customer=" + encodeURIComponent(customer);
+  }
   return `/api/workspaces/${encodeURIComponent(id)}${suffix}`;
 }
 

@@ -54,8 +54,8 @@ export function turnElement(turn, id, thread, actions) {
   const header = el("div", undefined, "answer-head");
   const isRecall = result.kind === "memory_recall";
   const isProposal = result.kind === "memory_proposal";
-  const title = isRecall ? "工作区记忆" : isProposal ? "记忆建议"
-    : result.mode === "triage" ? "工单排查" : result.graph_paths ? "关系路径"
+  const title = isRecall ? "客户记忆" : isProposal ? "记忆建议"
+    : result.kind === "official_search" ? "Apple 官网查询" : result.mode === "triage" ? "工单排查" : result.graph_paths ? "关系路径"
     : result.mode === "wiki" ? "Wiki 问答" : "知识答复";
   const status = answerStatus[result.status] || answerStatus.insufficient;
   header.append(el("h2", title));
@@ -73,6 +73,11 @@ export function turnElement(turn, id, thread, actions) {
   }
   header.append(controls);
   answer.append(header);
+  if (result.kind === "official_search" && /^https:\/\/www\.apple\.com\.cn\/shop\/buy-(mac|ipad|iphone)$/.test(result.url)) {
+    const link = el("a", "打开 Apple 中国官网核对", "citation");
+    Object.assign(link, { href: result.url, target: "_blank", rel: "noopener noreferrer" });
+    answer.append(link);
+  }
   for (const [index, claim] of (result.claims || []).entries()) {
     const section = el("div", undefined, "claim");
     const numbered = Boolean(result.graph_paths?.length) || result.mode === "triage" || result.answer_style === "checklist";
@@ -134,7 +139,7 @@ export function inspectorView(tab, turn, execution, summary, documents, actions)
     }
     if (copies.length) return copies;
     return [el("p", `${summary.memories || 0} 条已确认 · ${summary.pending_memories || 0} 条待确认`),
-      button("管理工作区记忆", () => actions.review("active"))];
+      button("管理客户记忆", () => actions.review("active"))];
   }
   if (result) {
     const sources = result.claims.flatMap(claim => claim.sources);

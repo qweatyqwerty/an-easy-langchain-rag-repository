@@ -168,10 +168,12 @@ export function stageLine(record) {
     for (const count of data.retrieval) {
       const backend = count.vector_backend ? `（${count.vector_backend === "pgvector" ? "pgvector" : "本地精确"}）` : "";
       const wiki = count.wiki ? ` · Wiki ${count.wiki}` : "";
-      parts.push(`BM25 ${count.bm25} · 向量 ${count.vector}${backend}${wiki} · 候选 ${count.selected}${count.degraded ? " · 向量降级" : ""}`);
+      const graph = count.graph ? ` · GraphRAG ${count.graph}` : "";
+      parts.push(`BM25 ${count.bm25} · 向量 ${count.vector}${backend}${wiki}${graph} · 候选 ${count.selected}${count.degraded ? " · 向量降级" : ""}`);
     }
   }
-  if (data.method) parts.push(methods[data.method] || data.method);
+  for (const row of data.retrieval || []) for (const path of row.paths || []) parts.push(path.join(" → "));
+  if (data.method) parts.push(data.method === "cache" ? "命中已核验答复缓存" : methods[data.method] || data.method);
   if (data.section) parts.push(data.section);
   if (data.claims !== undefined) parts.push(`通过 ${data.claims}，移除 ${data.dropped}`);
   if (data.source_conditions) parts.push(`原文条件 ${data.source_conditions} 条`);

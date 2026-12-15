@@ -1,3 +1,4 @@
+import { forceView } from "./force-view.js";
 import { request, workspace } from "./transport.js";
 import { $, button, el, empty, field } from "./ui.js";
 import { showSource } from "./conversation.js";
@@ -217,6 +218,7 @@ function canvasView(graph, nodes, viewport, onNode, onEdge) {
 }
 
 export function mountKnowledgeGraph({ scope, active, navigate, wiki, documentPage, run }) {
+  let globalView = true;
   let serial = 0, cleanup, kind = "all", hops = "2";
 
   function close() {
@@ -241,7 +243,8 @@ export function mountKnowledgeGraph({ scope, active, navigate, wiki, documentPag
     title.append(el("h1", "知识图谱"), el("p", "从主题、模块或错误码出发，查看关系与原文出处。"));
     heading.append(title);
     host.append(heading, empty("正在加载图谱…"));
-    const params = new URLSearchParams({ kind, hops });
+    const useForce = !center && globalView;
+    const params = new URLSearchParams({ kind, hops, global_view: useForce });
     if (center) params.set("center", center);
     let graph;
     try {
@@ -268,6 +271,12 @@ export function mountKnowledgeGraph({ scope, active, navigate, wiki, documentPag
       event.preventDefault();
       const version = ++search, text = query.value.trim();
       if (!text) return;
+      const local = [...nodes.values()].filter(n => n.title.toLowerCase().includes(text.toLowerCase()));
+      if (local.length) {
+        matches.replaceChildren(...local.slice(0,12).map(n => button(n.title, () => showNode(n))));
+        showNode(local[0]);
+        return;
+      }
       const params = new URLSearchParams({ q: text, limit: 10 });
       const { topics } = await request(workspace(id, `/wiki?${params}`));
       if (!current() || version !== search) return;
@@ -293,6 +302,15 @@ export function mountKnowledgeGraph({ scope, active, navigate, wiki, documentPag
     depth.disabled = !center;
     depth.addEventListener("change", run(() => { hops = depth.value; return open(center); }));
     toolbar.append(form, field("类型", filter), field("范围", depth));
+    if (!center) {
+      const toggle = el("div", undefined, "kg-switch");
+      for (const [value, name] of [[true, "全局网络"], [false, "分层视图"]]) {
+        const choice = button(name, run(() => { globalView = value; return open(null); }));
+        choice.setAttribute("aria-pressed", String(globalView === value));
+        toggle.append(choice);
+      }
+      toolbar.prepend(toggle);
+    }
     if (center) toolbar.append(button("返回概览", run(() => navigate())));
     const stage = el("section", undefined, "panel kg-stage");
     stage.append(toolbar, matches);
@@ -314,15 +332,30 @@ export function mountKnowledgeGraph({ scope, active, navigate, wiki, documentPag
     legend.className = "muted";
     const footer = el("div", undefined, "kg-footer");
     footer.append(legend, el("p", "实线：业务关系 · 虚线：Wiki 引用 · 拖动空白处平移", "muted"));
+    if (useForce) {
+      const key = el("div", undefined, "kg-key");
+      for (const [title,color] of [["业务","#356cdc"],["实体","#e76448"],["主题","#8253cb"],["文档","#0e9c82"],["错误码","#e39a21"]]) {
+        const label = el("span", title);
+        label.style.setProperty("--dot",color);
+        key.append(label);
+      }
+      controls.prepend(key);
+    }
     stage.append(controls, viewport, footer);
-    const diagram = canvasView(graph, nodes, viewport, showNode, showEdge);
+    const diagram = (useForce ? forceView : canvasView)(graph, nodes, viewport, showNode, showEdge);
     cleanup = diagram.close;
     controls.append(button("＋", () => diagram.scale(1.25)), button("−", () => diagram.scale(.8)),
       button("适应画布", diagram.fit));
-    controls.children[0].setAttribute("aria-label", "放大图谱");
-    controls.children[1].setAttribute("aria-label", "缩小图谱");
+    controls.children[useForce ? 1 : 0].setAttribute("aria-label", "放大图谱");
+    controls.children[useForce ? 2 : 1].setAttribute("aria-label", "缩小图谱");
     if (center) showNode(nodes.get(center));
-    else info.append(el("h2", "节点与关系"), empty("选择节点或连线查看详情。"));
+    else {
+      info.append(el("h2", "关联最多的节点"), el("p", "点击节点查看邻居，点击连线核对原文。", "muted"));
+      const ranked = [...nodes.values()].map(n => [n, graph.edges.filter(e => e.from===n.id || e.to===n.id).length]);
+      for (const [n,count] of ranked.sort((a,b) => b[1]-a[1]).slice(0,8)) {
+        info.append(button(n.title + " · " + count, () => showNode(n), "source-row"));
+      }
+    }
 
     function description(edge) {
       return `${nodes.get(edge.from).title} → ${edge.relation} → ${nodes.get(edge.to).title}`;
@@ -335,8 +368,8 @@ export function mountKnowledgeGraph({ scope, active, navigate, wiki, documentPag
       if (center !== node.id) actions.append(button("查看附近关系", run(() => navigate(node.id))));
       const target = node.kind === "document" ? ["打开资料", () => documentPage(node.document_id)]
         : ["打开主题 Wiki", () => wiki(node.id)];
-      actions.append(button(target[0], run(target[1]), "quiet"));
-      info.replaceChildren(el("p", node.kind === "document" ? "来源文档" : node.wiki ? "Wiki 主题" : "业务主题", "kg-type"),
+      if (node.kind !== "entity" || node.wiki) actions.append(button(target[0], run(target[1]), "quiet"));
+      info.replaceChildren(el("p", node.kind === "document" ? "来源文档" : node.wiki ? "Wiki 主题" : node.kind === "entity" ? "模型实体" : "业务主题", "kg-type"),
         el("h2", node.title), actions);
       if (neighbors.length) {
         const group = el("div", undefined, "kg-neighbors");
@@ -352,7 +385,7 @@ export function mountKnowledgeGraph({ scope, active, navigate, wiki, documentPag
         const node = nodes.get(key);
         actions.append(button(node.title, () => showNode(node), "quiet"));
       }
-      info.replaceChildren(el("p", edge.kind === "wiki" ? "Wiki 引用" : "业务关系", "kg-type"),
+      info.replaceChildren(el("p", edge.inferred ? "模型提取 · 请核对原文" : edge.kind === "wiki" ? "Wiki 引用" : "业务关系", "kg-type"),
         el("h2", description(edge)), actions);
       for (const source of edge.sources) {
         const section = el("section", undefined, "kg-proof");

@@ -35,26 +35,18 @@
         </div>
         <div class="nav-group">
           <p>管理</p>
-          <button type="button" data-view="memories"><span aria-hidden="true">◈</span>工作区记忆 <b id="pending-count" hidden></b></button>
+          <button type="button" data-view="memories"><span aria-hidden="true">◈</span>客户记忆 <b id="pending-count" hidden></b></button>
           <button type="button" data-view="jobs"><span aria-hidden="true">◷</span>任务中心 <b id="active-count" hidden></b></button>
         </div>
       </nav>
 
-      <section id="history-panel" class="history" aria-label="会话列表">
-        <div class="history-head"><h2>会话</h2><button type="button" id="new-thread" aria-label="新建会话" title="新建会话">＋</button></div>
-        <label class="sr-only" for="thread-search">搜索会话</label>
-        <input type="search" id="thread-search" maxlength="70" placeholder="搜索会话">
-        <div class="history-filter"><button type="button" id="history-active" aria-pressed="true">进行中</button><button type="button" id="history-archived" aria-pressed="false">已归档</button></div>
-        <div id="thread-list" class="history-list"></div>
-        <button type="button" id="threads-more" class="rail-more" hidden>加载更多</button>
-      </section>
       <footer class="rail-footer"><a href="/docs" rel="noopener" target="_blank">API 文档 ↗</a><span><i></i>本地运行</span></footer>
     </aside>
 
     <main id="content" class="main" tabindex="-1">
       <header class="topbar">
         <div class="breadcrumb"><span id="scope">轻答</span><span aria-hidden="true">/</span><strong id="view-title">客服助手</strong></div>
-        <div class="top-actions"><span id="provider" class="pill">连接中</span><button type="button" id="mobile-history" class="secondary" aria-expanded="false" aria-controls="history-panel">会话</button></div>
+        <div class="top-actions"><button class="secondary" id="customer-select" type="button">客户 · 未分配</button><span id="provider" class="pill">连接中</span><button type="button" id="mobile-history" class="secondary" aria-expanded="false" aria-controls="history-panel">会话</button></div>
       </header>
 
       <section id="view-assistant" class="assistant-view inspector-closed" aria-label="客服助手">
@@ -104,6 +96,7 @@
                 <div>
                   <label class="sr-only" for="mode">答复模式</label>
                   <select id="mode"><option value="lookup">知识问答</option><option value="triage">工单排查</option><option value="graph">关系路径</option><option value="wiki">Wiki 问答</option></select>
+                  <label class="quick-option" title="保留混合检索，直接展示原文，跳过生成和模型改写"><input type="checkbox" id="quick">快速原文</label>
                   <button type="button" id="attach" class="quiet">限定资料</button>
                 </div>
                 <button type="submit" class="primary" id="send">发送 <span aria-hidden="true">↑</span></button>
@@ -113,8 +106,16 @@
           </div>
         </section>
 
+        <section id="history-panel" class="history" aria-label="会话列表">
+          <div class="history-head"><h2>会话列表</h2><button type="button" id="new-thread" aria-label="新建会话" title="新建会话">＋ 新建会话</button><button type="button" id="history-close" aria-label="关闭会话列表">×</button></div>
+          <label class="sr-only" for="thread-search">搜索会话</label>
+          <input type="search" id="thread-search" maxlength="70" placeholder="搜索会话">
+          <div class="history-filter"><button type="button" id="history-active" aria-pressed="true">进行中</button><button type="button" id="history-archived" aria-pressed="false">已归档</button></div>
+          <div id="thread-list" class="history-list"></div>
+          <button type="button" id="threads-more" class="rail-more" hidden>加载更多</button>
+        </section>
         <aside id="inspector" class="inspector" aria-label="会话侧栏" hidden>
-          <header class="inspector-top"><h2 id="inspector-title">会话详情</h2><button type="button" id="inspector-close" class="quiet" aria-label="收起会话详情">收起</button></header>
+          <header class="inspector-top"><h2 id="inspector-title">会话详情</h2><button type="button" id="inspector-close" class="quiet" aria-label="收起会话详情">返回会话</button></header>
           <div class="tabbar" aria-label="会话侧栏内容">
             <button type="button" data-inspector="evidence" aria-pressed="true">证据</button>
             <button type="button" data-inspector="memory" aria-pressed="false">记忆</button>
@@ -195,7 +196,7 @@
 
       <section id="view-memories" class="management" aria-labelledby="memory-title" hidden>
         <header class="page-head">
-          <div><h1 id="memory-title">工作区记忆</h1><p>跨会话使用已确认的工作区事实、答复偏好和术语。</p></div>
+          <div><h1 id="memory-title">客户记忆</h1><p>只显示当前客户的事实、答复偏好和术语。记忆提炼开关对整个知识库生效。</p></div>
           <div class="button-row"><button type="button" id="memory-settings" class="secondary">记忆策略</button><button type="button" id="memory-add" class="primary">＋ 新增记忆</button></div>
         </header>
         <div class="panel">

@@ -1,6 +1,11 @@
 import re
+import os
+from . import apple_store
+from .graph_recall import GraphRecall
+from copy import deepcopy
+from time import monotonic
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from .jobs import Lease, Queue, QueueConflict
@@ -53,7 +58,7 @@ class Assistant:
             if on_step:
                 on_step(prepared.result["trace"][0])
             return prepared
-        context = self.memories.context(workspace, question, self.gateway)
+        context = self.memories.context(workspace, question, self.gateway, thread["customer"])
         if context.recall:
             result = self._recall(context.records, mode)
             if context.semantic:
@@ -64,6 +69,12 @@ class Assistant:
         recent = [turn["question"] for turn in reversed(thread["turns"][-4:])
                   if not EXPLICIT.search(turn["question"]) and not RECALL.search(turn["question"])]
         previous = next((item for item in recent if not FOLLOW_UP.search(item)), recent[0] if recent else "")
+        if not scope and mode == "lookup" and workspace == os.getenv("APPLE_SUPPORT_WORKSPACE"):
+            live = apple_store.lookup(question, previous)
+            if live:
+                if on_step:
+                    on_step(live["trace"][0])
+                return Prepared(thread, question, live)
         if scope:
             chunks = self.store.chunks(workspace, self.gateway.vector_namespace)
             chunks = [chunk for chunk in chunks if chunk["document_id"] in scope]
@@ -73,13 +84,45 @@ class Assistant:
         else:
             index = self.indexes.get(workspace)
         wiki_search = self.wiki.snapshot(workspace).search if self.wiki and mode == "wiki" else None
-        result = answer(index, self.gateway, question, mode, previous, context=context, document_scope=scope,
-                        on_step=on_step, wiki_search=wiki_search)
+        if mode in ("lookup", "triage"):
+            wiki_search = GraphRecall(index, self.wiki.snapshot(workspace) if self.wiki else None)
+        # Preserve hybrid retrieval while skipping generative rewriting and drafting.
+        gateway = replace(self.gateway, chat_model="") if payload.get("quick") else self.gateway
+        result = None
+        original_trace = None
+        cacheable = not scope and mode == "lookup"
+        key = (workspace, thread["customer"], question, previous, gateway.chat_model, getattr(wiki_search, "version", None),
+               tuple((m["id"], m["revision"]) for m in context.records))
+        if cacheable:
+            with index.answer_lock:
+                cached = index.answers.get(key)
+                if cached and monotonic() - cached[0] < 300:
+                    result = deepcopy(cached[1])
+                    index.answers.move_to_end(key)
+        if result is None:
+            result = answer(index, gateway, question, mode, previous, context=context, document_scope=scope,
+                            on_step=on_step, wiki_search=wiki_search)
+            if cacheable and result["status"] == "answered" and not any(
+                step.get("fallback") or step.get("method") == "fallback"
+                or any(row.get("degraded") for row in step.get("retrieval", [])) for step in result["trace"]
+            ):
+                with index.answer_lock:
+                    index.answers[key] = (monotonic(), deepcopy(result))
+                    if len(index.answers) > 64:
+                        index.answers.popitem(last=False)
+        else:
+            original_trace = result["trace"]
+            result["cached"] = True
+            result["trace"] = [{"step": "compose", "method": "cache", "ms": 0}]
+            if on_step:
+                on_step(result["trace"][0])
         result["mode"] = mode
+        result["quick"] = bool(payload.get("quick"))
         preference = any(item["kind"] == "preference" and FORMAT_CHECKLIST.search(item["content"])
                          for item in context.records)
-        modeled = any(step.get("method") == "model" for step in result["trace"] if step["step"] == "compose")
-        aliases = next((step.get("aliases", []) for step in result["trace"] if step["step"] == "plan"), [])
+        steps = original_trace or result["trace"]
+        modeled = any(step.get("method") == "model" for step in steps if step["step"] == "compose")
+        aliases = next((step.get("aliases", []) for step in steps if step["step"] == "plan"), [])
         background = self._notes([item for item in context.records if item["kind"] == "fact"][:3])
         background_ids = {item["id"] for item in background}
         result["memory_context"] = [item for item in context.reference_ids()

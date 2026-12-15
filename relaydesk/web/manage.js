@@ -165,10 +165,10 @@ export function editMemory(id, item, refresh) {
   const form = memoryForm(item, async entry => {
     const path = workspace(id, item ? `/memories/${item.id}` : "/memories");
     await request(path, item ? { method: "PATCH", body: { revision: item.revision, entry } } : { method: "POST", body: entry });
-    notify(item ? "记忆已更新。" : "已添加工作区记忆。");
+    notify(item ? "记忆已更新。" : "已添加客户记忆。");
     await refresh();
   });
-  showDialog(item ? "编辑记忆" : "新增工作区记忆", item ? kinds[item.kind] : "", form);
+  showDialog(item ? "编辑记忆" : "新增客户记忆", item ? kinds[item.kind] : "", form);
 }
 
 export async function reviewMemory(id, item, action, refresh) {
@@ -213,7 +213,7 @@ export function memoryList(id, items, status, actions) {
       footer.append(button("忽略", () => actions.review(item, "dismiss"), "quiet"),
         button("确认记忆", () => actions.review(item, "approve"), "primary"));
     } else {
-      footer.append(button("删除", () => confirmAction("删除工作区记忆",
+      footer.append(button("删除", () => confirmAction("删除客户记忆",
         `「${item.title}」会从后续会话的记忆检索中移除。`, async () => {
           await request(workspace(id, `/memories/${item.id}?revision=${item.revision}`), { method: "DELETE" });
           notify("记忆已删除。");

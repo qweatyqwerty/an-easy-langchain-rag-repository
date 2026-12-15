@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .graph_recall import GraphRecall
 from .models import Gateway
 from .retrieval import IndexCache
 from .runtime import load_graph_demo
@@ -32,8 +33,9 @@ def run() -> list[dict]:
         rows = []
         for question, expected, files in CASES:
             row = {"question": question, "target": expected}
-            for mode in ("lookup", "graph"):
-                result = answer(index, gateway, question, mode)
+            for mode in ("lookup", "expanded", "graph"):
+                result = (answer(index, gateway, question, wiki_search=GraphRecall(index, None))
+                          if mode == "expanded" else answer(index, gateway, question, mode))
                 sources = [source for claim in result["claims"] for source in claim["sources"]]
                 text = "\n".join(claim["text"] for claim in result["claims"])
                 succeeded = (expected in text and files <= {item["name"] for item in sources}) if expected else (
@@ -54,10 +56,10 @@ def main():
                       "negative_abstained": sum(row[mode]["complete"] for row in rows if not row["target"]),
                       "exact_quotes": sum(row[mode]["exact"] for row in rows),
                       "citations": sum(row[mode]["citations"] for row in rows)}
-               for mode in ("lookup", "graph")}
+               for mode in ("lookup", "expanded", "graph")}
     print(json.dumps({"summary": summary, "cases": rows}, ensure_ascii=False, indent=2))
-    if args.check and any(not row["graph"]["complete"] or row["graph"]["exact"] != row["graph"]["citations"]
-                          for row in rows):
+    if args.check and any(not row[mode]["complete"] or row[mode]["exact"] != row[mode]["citations"]
+                          for row in rows for mode in ("expanded", "graph")):
         raise SystemExit(1)
 
 

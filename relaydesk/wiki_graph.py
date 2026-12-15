@@ -3,14 +3,15 @@
 from collections import defaultdict, deque
 from itertools import zip_longest
 
-from .knowledge import Knowledge
+from .knowledge import Knowledge, entity_id
 from .wiki_model import WikiSnapshot
 
 NODE_LIMIT = 36
 EDGE_LIMIT = 64
 
 
-def build_graph(knowledge: Knowledge, wiki: WikiSnapshot, center: str | None, hops: int, kind: str) -> dict:
+def build_graph(knowledge: Knowledge, wiki: WikiSnapshot, center: str | None, hops: int, kind: str, global_view=False) -> dict:
+    node_limit, edge_limit = (350, 800) if global_view and not center else (NODE_LIMIT, EDGE_LIMIT)
     nodes = {key: {"id": key, "title": title, "kind": "topic", "wiki": key in wiki.topics}
              for key, title in knowledge.names.items()}
     groups = {"support": {}, "wiki": {}}
@@ -29,6 +30,14 @@ def build_graph(knowledge: Knowledge, wiki: WikiSnapshot, center: str | None, ho
             for edge in outgoing:
                 source = knowledge.chunks[edge.chunk_id]
                 add_edge(edge.head, edge.tail, edge.relation, {**source, "quote": edge.quote}, "support")
+
+        for fact in wiki.relations:
+            head, tail = fact["head"], fact["tail"]
+            for name in (head, tail):
+                key = entity_id(name)
+                nodes.setdefault(key, {"id": key, "title": name, "kind": "entity", "wiki": key in wiki.topics})
+            add_edge(entity_id(head), entity_id(tail), fact["relation"], fact["source"], "support")
+            groups["support"][(entity_id(head), entity_id(tail), fact["relation"])]["inferred"] = True
 
     for key, topic in wiki.topics.items():
         nodes.setdefault(key, {"id": key, "title": topic.title, "kind": "topic", "wiki": True})
@@ -58,26 +67,26 @@ def build_graph(knowledge: Knowledge, wiki: WikiSnapshot, center: str | None, ho
                 continue
             for neighbor in neighborhood[node]:
                 if neighbor not in distances:
-                    if len(distances) >= NODE_LIMIT:
+                    if len(distances) >= node_limit:
                         truncated = True
                         continue
                     distances[neighbor] = distances[node] + 1
                     pending.append(neighbor)
         nearby = [edge for edge in links if edge["from"] in distances and edge["to"] in distances]
         nearby.sort(key=lambda edge: max(distances[edge["from"]], distances[edge["to"]]))
-        selected = nearby[:EDGE_LIMIT]
+        selected = nearby[:edge_limit]
         node_ids = distances
-        truncated |= len(nearby) > EDGE_LIMIT
+        truncated |= len(nearby) > edge_limit
     else:
         node_ids = {}
         selected = []
         truncated = False
         for edge in links:
             endpoints = (edge["from"], edge["to"])
-            if len(selected) == EDGE_LIMIT:
+            if len(selected) == edge_limit:
                 truncated = True
                 break
-            if len(node_ids) + sum(key not in node_ids for key in endpoints) > NODE_LIMIT:
+            if len(node_ids) + sum(key not in node_ids for key in endpoints) > node_limit:
                 truncated = True
                 continue
             node_ids.update(dict.fromkeys(endpoints))

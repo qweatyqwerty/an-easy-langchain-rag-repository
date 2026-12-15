@@ -5,6 +5,7 @@ from statistics import median
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from .graph_recall import GraphRecall
 from .models import Gateway, environment
 from .retrieval import Index, index_vectors
 from .runtime import DEMO, load_demo
@@ -34,7 +35,7 @@ def run(gateway: Gateway | None = None, limit: int | None = None) -> dict:
             baseline = index.search(question, limit=3, strategy="bm25").hits
             baseline_locations = {(hit.chunk["name"], hit.chunk["location"]) for hit in baseline}
             start = perf_counter()
-            result = answer(index, gateway, question, case.get("mode", "lookup"))
+            result = answer(index, gateway, question, case.get("mode", "lookup"), wiki_search=GraphRecall(index, None))
             elapsed = round((perf_counter() - start) * 1000, 2)
             citations = [source for claim in result["claims"] for source in claim["sources"]]
             locations = {(source["name"], source["location"]) for source in citations}

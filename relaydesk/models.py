@@ -2,7 +2,7 @@ import hashlib
 import json
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -19,17 +19,24 @@ class ModelError(RuntimeError):
 @dataclass(frozen=True)
 class Gateway:
     base: str = ""
-    key: str = ""
+    key: str = field(default="", repr=False)
     chat_model: str = ""
     embedding_model: str = ""
     json_mode: bool = False
     timeout_seconds: float = 35
 
     @property
+    def bigmodel(self) -> bool:
+        return self.base.rstrip("/") == "https://open.bigmodel.cn/api/paas/v4"
+
+    @property
     def vector_namespace(self) -> str:
         if not self.embedding_model:
             return ""
-        return hashlib.sha256(f"{self.base}/{self.embedding_model}".encode()).hexdigest()
+        identity = f"{self.base}/{self.embedding_model}"
+        if self.bigmodel and self.embedding_model == "embedding-3":
+            identity += "/1024"
+        return hashlib.sha256(identity.encode()).hexdigest()
 
     def request(self, endpoint: str, payload: dict) -> dict:
         headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
@@ -42,6 +49,12 @@ class Gateway:
                                   trust_env=not local, follow_redirects=False)
             response.raise_for_status()
             return response.json()
+        except httpx.TimeoutException as exc:
+            raise ModelError("模型响应超时，请稍后重试。") from exc
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            hint = {401: "请检查本机密钥", 403: "请检查模型权限", 429: "请检查额度或稍后重试"}.get(status, "请检查模型和请求参数")
+            raise ModelError(f"模型接口 HTTP {status}，{hint}。") from exc
         except (httpx.HTTPError, ValueError) as exc:
             raise ModelError("模型接口请求失败，请检查模型、地址与网络。") from exc
 
@@ -55,6 +68,11 @@ class Gateway:
             "temperature": 0,
             "max_tokens": 900,
         }
+        if self.bigmodel:
+            body.pop("temperature")
+            body["max_tokens"] = 4096
+            if self.chat_model.lower() in {"glm-4.5-flash", "glm-4.7-flash"}:
+                body["thinking"] = {"type": "disabled"}
         if self.json_mode:
             body["response_format"] = {"type": "json_object"}
         try:
@@ -70,13 +88,18 @@ class Gateway:
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         try:
-            data = self.request("embeddings", {"model": self.embedding_model, "input": texts})["data"]
+            payload = {"model": self.embedding_model, "input": texts}
+            if self.bigmodel and self.embedding_model == "embedding-3":
+                payload["dimensions"] = 1024
+            data = self.request("embeddings", payload)["data"]
             rows = sorted(data, key=lambda row: row["index"])
             if [row["index"] for row in rows] != list(range(len(texts))):
                 raise ValueError("Embedding indexes do not match inputs")
             vectors = []
             for row in rows:
                 vector = [float(value) for value in row["embedding"]]
+                if len(vector) != payload.get("dimensions", len(vector)):
+                    raise ValueError("Unexpected embedding size")
                 norm = math.hypot(*vector)
                 if not norm or not math.isfinite(norm) or len(vector) > 8192:
                     raise ValueError("Invalid embedding")
@@ -99,12 +122,18 @@ def environment() -> tuple[Path, Gateway]:
             raise ValueError
     except ValueError as exc:
         raise ValueError("RELAYDESK_MODEL_TIMEOUT 需要是 5–180 秒。") from exc
+    provider = os.getenv("RELAYDESK_PROVIDER", "").strip().lower()
+    if provider not in ("", "bigmodel"):
+        raise ValueError("RELAYDESK_PROVIDER 仅支持 bigmodel 或留空。")
+    key = os.getenv("RELAYDESK_API_KEY", "").strip()
+    if provider and not key:
+        return path, Gateway(timeout_seconds=timeout)
     gateway = Gateway(
-        base=os.getenv("RELAYDESK_API_BASE", "").strip().rstrip("/"),
-        key=os.getenv("RELAYDESK_API_KEY", ""),
-        chat_model=os.getenv("RELAYDESK_CHAT_MODEL", "").strip(),
-        embedding_model=os.getenv("RELAYDESK_EMBEDDING_MODEL", "").strip(),
-        json_mode=os.getenv("RELAYDESK_JSON_MODE", "").strip().lower() in ("1", "true", "yes"),
+        base="https://open.bigmodel.cn/api/paas/v4" if provider else os.getenv("RELAYDESK_API_BASE", "").strip().rstrip("/"),
+        key=key,
+        chat_model=os.getenv("RELAYDESK_CHAT_MODEL", "glm-5.3-flash" if provider else "").strip(),
+        embedding_model=os.getenv("RELAYDESK_EMBEDDING_MODEL", "embedding-3" if provider else "").strip(),
+        json_mode=os.getenv("RELAYDESK_JSON_MODE", "1" if provider else "").strip().lower() in ("1", "true", "yes"),
         timeout_seconds=timeout,
     )
     if (gateway.chat_model or gateway.embedding_model) and not gateway.base.startswith(("https://", "http://")):

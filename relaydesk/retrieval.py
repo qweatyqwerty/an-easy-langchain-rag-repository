@@ -89,6 +89,9 @@ class Index:
     def __init__(self, chunks: list[dict], gateway: Gateway):
         self.chunks = {chunk["id"]: {key: value for key, value in chunk.items() if key != "embedding"} for chunk in chunks}
         self.gateway = gateway
+        # Cache belongs to this immutable corpus snapshot. Reindexing drops all entries.
+        self.answers = OrderedDict()
+        self.answer_lock = Lock()
         self.postings: dict[str, dict[str, int]] = defaultdict(dict)
         self.lengths = {}
         dimensions: dict[int, list[tuple[str, list[float]]]] = defaultdict(list)
